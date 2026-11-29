@@ -12,7 +12,12 @@
 local _, WT = ...
 
 local REACTIVE = { "Overpower", "Revenge" }
+local REACTIVE_PREV = { Overpower = "prevOverpower", Revenge = "prevRevenge" }   -- fight-table keys, built once
+local PULL_COOLDOWNS = { "Death Wish", "Blood Fury" }       -- announced on a boss pull and when back mid fight
+local BACK_TIP_ID = { ["Death Wish"] = "backDeath Wish", ["Blood Fury"] = "backBlood Fury" }
+local EXEC_COOLDOWNS = { "Recklessness", "Death Wish" }     -- suggested at the start of the Execute phase
 local TICK = 0.25
+WT.TICK = TICK
 local BIG_COOLDOWNS = WT.BIG_COOLDOWNS
 local SHOUT_DEFAULT = 120
 
@@ -56,7 +61,7 @@ local function bossPull(f)
   f.bossAnnounced, f.boss = true, true
   f.readyAtPull = {}
   for _, n in ipairs(BIG_COOLDOWNS) do f.readyAtPull[n] = isReady(n) end
-  local ready = readyList({ "Death Wish", "Blood Fury" })
+  local ready = readyList(PULL_COOLDOWNS)
   if #ready > 0 then
     WT.Tip("cooldowns", "Boss pull: " .. table.concat(ready, " + ") .. " ready", 60)
   end
@@ -82,7 +87,7 @@ end
 -- comes from UnitPowerPercent with a step color curve that is transparent
 -- below the cap and gold at or above it.
 ---------------------------------------------------------------------------
-local rageLabel, rageHolder, rageCurve, rageCurveKey, previewUntil = nil, nil, nil, nil, 0
+local rageLabel, rageHolder, rageCurve, rageCurveCap, rageCurveColor, previewUntil = nil, nil, nil, nil, nil, 0
 
 local function rageRGB()
   local c = WT.db and WT.db.rageColor or { 1, 0.82, 0.3 }
@@ -108,7 +113,6 @@ function WT.StyleRage(font, size)
   local label = rageIndicator()
   pcall(label.SetFont, label, font, size, "OUTLINE")
   rageHolder:SetSize(math.max(300, size * 22), size + 6)
-  rageCurve = nil   -- the color lives in the curve: rebuild it
 end
 
 -- Show the rage line at full color for a few seconds (after a style change).
@@ -122,17 +126,19 @@ function WT.PreviewRage(sec)
   end)
 end
 
+-- Cached per cap and color table: every color change stores a new table, so
+-- comparing the table itself is enough and nothing is allocated per tick.
 local function curveForCap(cap)
+  local color = WT.db and WT.db.rageColor
+  if rageCurve and rageCurveCap == cap and rageCurveColor == color then return rageCurve end
   local r, g, b = rageRGB()
-  local key = ("%d:%.3f:%.3f:%.3f"):format(cap, r, g, b)
-  if rageCurve and rageCurveKey == key then return rageCurve end
   if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor) then return nil end
   local ok, curve = pcall(C_CurveUtil.CreateColorCurve)
   if not ok or not curve then return nil end
   pcall(curve.SetType, curve, Enum.LuaCurveType.Step)
   curve:AddPoint(0, CreateColor(r, g, b, 0))
   curve:AddPoint(cap / 100, CreateColor(r, g, b, 1))
-  rageCurve, rageCurveKey = curve, key
+  rageCurve, rageCurveCap, rageCurveColor = curve, cap, color
   return curve
 end
 
@@ -188,14 +194,18 @@ local function hideMelee()
   if meleeLabel then meleeLabel:Hide() end
 end
 
-local function updateMelee()
-  local db = WT.db
+-- What the range check says now: "noSpell", "noTarget", or the IsSpellInRange
+-- result (true, false, or nil when unreadable).
+local function meleeRange()
   local id = WT.MeleeSpell()
-  if not db.enabled or not db.tips.melee or not id or not UnitExists("target")
-    or not WT.Read(UnitCanAttack, "player", "target") then
-    hideMelee(); return false
-  end
-  local inRange = WT.Read(C_Spell.IsSpellInRange, id, "target")
+  if not id then return "noSpell" end
+  if not UnitExists("target") or not WT.Read(UnitCanAttack, "player", "target") then return "noTarget" end
+  return WT.Read(C_Spell.IsSpellInRange, id, "target")
+end
+
+local function updateMelee(inRange)
+  local db = WT.db
+  if not db.enabled or not db.tips.melee then hideMelee(); return false end
   if inRange == false then
     outSince = outSince or GetTime()
     -- A second out of range, so a step back or a hop does not flash the line.
@@ -221,7 +231,7 @@ local function tick()
       if not f.execStart then f.execStart = now end
       local msg = "Execute phase: Execute is your main button now"
       if f.boss then
-        local ready = readyList({ "Recklessness", "Death Wish" })
+        local ready = readyList(EXEC_COOLDOWNS)
         if #ready > 0 then msg = "Execute phase: " .. table.concat(ready, " + ") .. " ready, then Execute" end
       end
       WT.Tip("execute", msg, 30)
@@ -231,10 +241,10 @@ local function tick()
 
   -- Big cooldown back mid boss fight.
   if f.boss then
-    for _, n in ipairs({ "Death Wish", "Blood Fury" }) do
+    for _, n in ipairs(PULL_COOLDOWNS) do
       local ready = isReady(n)
       if ready and f.wasReady[n] == false and now - f.start > 10 then
-        WT.Tip("cooldowns", n .. " is ready again", 30, "back" .. n)
+        WT.Tip("cooldowns", n .. " is ready again", 30, BACK_TIP_ID[n])
       end
       f.wasReady[n] = ready
     end
@@ -242,7 +252,6 @@ local function tick()
 
   -- Rage capping: a real tip when rage is readable, else the indicator.
   local rage = WT.Rage()
-  if rage == nil then f.rageSecretTicks = f.rageSecretTicks + 1 end
   if rage ~= nil then
     hideRage()
     f.rageSamples = f.rageSamples + 1
@@ -259,21 +268,20 @@ local function tick()
     if updateRageIndicator() then f.rageIndicator = true end
   end
 
-  -- Debug: what the range check says each tick, whether or not the line is on.
+  -- Melee range: one check per tick, shared by the line and the debug stats.
   if WT.debug or WT.db.tips.melee then
+    local range = meleeRange()
     local st = f.meleeStats or { inRange = 0, out = 0, unreadable = 0, noTarget = 0, noSpell = 0 }
     f.meleeStats = st
-    local id = WT.MeleeSpell()
-    if not id then st.noSpell = st.noSpell + 1
-    elseif not UnitExists("target") or not WT.Read(UnitCanAttack, "player", "target") then st.noTarget = st.noTarget + 1
-    else
-      local r = WT.Read(C_Spell.IsSpellInRange, id, "target")
-      if r == true then st.inRange = st.inRange + 1
-      elseif r == false then st.out = st.out + 1
-      else st.unreadable = st.unreadable + 1 end
-    end
+    if range == "noSpell" then st.noSpell = st.noSpell + 1
+    elseif range == "noTarget" then st.noTarget = st.noTarget + 1
+    elseif range == true then st.inRange = st.inRange + 1
+    elseif range == false then st.out = st.out + 1
+    else st.unreadable = st.unreadable + 1 end
+    if updateMelee(range) then f.meleeOut = (f.meleeOut or 0) + TICK end
+  else
+    hideMelee()
   end
-  if updateMelee() then f.meleeOut = (f.meleeOut or 0) + TICK end
 
   -- Battle Shout missing or about to drop.
   local left = WT.Knows("Battle Shout") and shoutLeft(f) or nil
@@ -291,7 +299,7 @@ local function tick()
     local id = WT.spells[n]
     if id then
       local usable = WT.Read(C_Spell.IsSpellUsable, id)
-      local key = "prev" .. n
+      local key = REACTIVE_PREV[n]
       if usable and f[key] == false then WT.Tip("reactive", n .. "!", 5) end
       if usable ~= nil then f[key] = usable end
     end
@@ -303,7 +311,7 @@ local function startFight()
   sync()
   WT.fight = {
     start = GetTime(), tips = {}, prevExec = false, rageSamples = 0, rageCapped = 0, shoutMissing = 0,
-    casts = {}, castTimes = {}, execCasts = 0, wasReady = {}, rageSecretTicks = 0, pullReady = {},
+    casts = {}, castTimes = {}, execCasts = 0, wasReady = {}, pullReady = {},
   }
   for _, n in ipairs(BIG_COOLDOWNS) do
     if WT.Knows(n) then WT.fight.pullReady[n] = WT.CooldownLeftTracked(n) end
