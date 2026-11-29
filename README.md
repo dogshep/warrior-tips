@@ -24,10 +24,15 @@ What Forever lets addons read in combat (probe run on 2026-11-27): spell usabili
 | "Battle Shout drops in 5s" / "Battle Shout is down" | `shout` (on) | The buff's time left before the pull, plus your own Battle Shout casts |
 | "Overpower!" / "Revenge!" when they light up | `reactive` (off) | Spell usability |
 | Red "Get in melee" above the tips while in combat out of melee range | `melee` (off) | Melee ability range check |
+| "Sunder Armor the boss: 0 of 5", "Sunder Armor: 3 of 5, keep stacking", "Sunder Armor drops in 5s", "Sunder Armor fell off the boss" | `sunder` (off) | Your own Sunder casts on the boss target: each adds a stack and restarts the 30s timer |
+| "Demoralizing Shout is not on the boss" / "drops in 3s" / "fell off the boss" | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
+| "Thunder Clap is not on the boss" / "drops in 3s" / "fell off the boss" | `thunder` (off) | Your own Thunder Clap casts with a boss targeted (30s at level 58+, shorter at lower ranks) |
+
+The three boss debuff tips only run while you have a boss targeted, and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs.
 
 A tip whose data is hidden stays quiet; nothing errors. There are at least 4 seconds between any two tips and each tip has its own repeat cooldown.
 
-After a boss fight (or every fight over 15 s with `/wtips report all`) the report card window shows fight length, DPS and your top damage sources from Blizzard's damage meter, how many Executes you cast in the Execute phase, Bloodthirst / Mortal Strike / Whirlwind casts against how many were possible, whether Death Wish / Recklessness were ready and unused, and Battle Shout downtime. Cooldown use is only judged on bosses, because on dungeon trash the group's pace decides whether cooldowns are back.
+After a boss fight (or every fight over 15 s with `/wtips report all`) the report card window shows fight length, DPS and your top damage sources from Blizzard's damage meter, how many Executes you cast in the Execute phase, Bloodthirst / Mortal Strike / Whirlwind casts against how many were possible, whether Death Wish / Recklessness were ready and unused, Battle Shout downtime, and on bosses the uptime of Sunder Armor, Demoralizing Shout and Thunder Clap for each of those tips you turned on. Cooldown use is only judged on bosses, because on dungeon trash the group's pace decides whether cooldowns are back.
 
 ## Options window
 
@@ -39,7 +44,8 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips                     open the options window
 /wtips help                list the commands
 /wtips on | off            all live tips on or off
-/wtips tip <name> on|off   execute, cooldowns, rage, shout, reactive, melee
+/wtips tip <name> on|off   execute, cooldowns, rage, shout, reactive, melee,
+                           sunder, demo, thunder
 /wtips report boss|all|off when to print the report card (all = every fight over 15 s)
 /wtips ragecap <n>         rage that counts as capping (default 80)
 /wtips size <10-40>        tip text size (default 18; the rage line is 80% of it)

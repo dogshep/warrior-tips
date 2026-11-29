@@ -216,6 +216,112 @@ local function updateMelee(inRange)
   return false
 end
 
+---------------------------------------------------------------------------
+-- Boss debuffs: Sunder Armor (5 stacks), Demoralizing Shout, Thunder Clap.
+-- Target auras are expected to be secret in combat like our own buffs, so
+-- they are tracked from our own casts on the boss: each Sunder adds a stack
+-- and every cast restarts the timer. A dodged or parried cast still counts,
+-- and another warrior's debuffs are invisible this way. When the target's
+-- auras are readable (no restrictions, or a later Forever patch), the live
+-- aura is used instead, which also sees other players' debuffs.
+---------------------------------------------------------------------------
+local DEBUFFS = {
+  { name = "Sunder Armor", key = "sunder", dur = 30, maxStacks = 5, warn = 5 },
+  { name = "Demoralizing Shout", key = "demo", dur = 30, warn = 3 },
+  { name = "Thunder Clap", key = "thunder", dur = 30, warn = 3 },
+}
+WT.DEBUFFS = DEBUFFS
+local DEBUFF_BY_NAME = {}
+for _, d in ipairs(DEBUFFS) do
+  DEBUFF_BY_NAME[d.name] = d
+  -- Tip ids and fixed messages, built once (the tick runs 4 times a second).
+  d.idSoon, d.idDown, d.idMissing, d.idStacks = d.key .. "Soon", d.key .. "Down", d.key .. "Missing", d.key .. "Stacks"
+  d.msgDown = d.name .. " fell off the boss: recast it"
+  d.msgMissing = d.maxStacks and ("Sunder Armor the boss: 0 of %d"):format(d.maxStacks) or (d.name .. " is not on the boss")
+end
+
+-- Thunder Clap lasts 10s at rank 1 and 4s more per rank (ranks at 6, 18, 28, 38, 48, 58).
+local TC_RANK_LEVELS = { 58, 48, 38, 28, 18 }
+local function debuffDuration(d, st)
+  if st.liveDur then return st.liveDur end
+  if d.name ~= "Thunder Clap" then return d.dur end
+  local lvl = WT.Read(UnitLevel, "player") or 60
+  for i, l in ipairs(TC_RANK_LEVELS) do
+    if lvl >= l then return 10 + 4 * (#TC_RANK_LEVELS + 1 - i) end
+  end
+  return 10
+end
+
+-- Can target auras be read right now? Checked once per tick.
+local function aurasReadable()
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return false end
+  if not C_Secrets then return true end
+  return WT.Read(C_Secrets.ShouldAurasBeSecret) == false
+end
+
+-- Live read of a debuff on the target from anyone: seconds left, stacks, duration. nil if hidden.
+local function liveDebuff(d)
+  local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", d.name, "HARMFUL")
+  if not ok or WT.IsSecret(aura) then return nil end
+  if aura == nil then return 0, 0 end
+  local exp, n, dur = aura.expirationTime, aura.applications, aura.duration
+  if WT.IsSecret(exp) or WT.IsSecret(n) or not exp then return nil end
+  if WT.IsSecret(dur) then dur = nil end
+  return math.max(0, exp - GetTime()), math.max(n or 1, 1), dur
+end
+
+-- The boss we track debuffs on: its GUID, or "boss" when the GUID is hidden.
+local function bossKey()
+  return WT.Read(UnitGUID, "target") or "boss"
+end
+
+-- Our own cast of a tracked debuff on a boss target.
+local function noteDebuffCast(d, f, now)
+  if not WT.TargetIsBoss() then return end
+  local st = f.debuffs[d.name]
+  local guid = bossKey()
+  if st.guid ~= guid then st.guid, st.stacks, st.expires = guid, 0, 0 end
+  local stacks = st.expires > now and st.stacks or 0
+  st.stacks = d.maxStacks and math.min(d.maxStacks, stacks + 1) or 1
+  st.expires = now + debuffDuration(d, st)
+  st.lastCast = now
+end
+
+local function debuffTick(f, now)
+  if not f.boss or not WT.TargetIsBoss() then return end
+  local guid = bossKey()
+  local live = aurasReadable()
+  local tips = WT.db.tips
+  f.debuffTicks = f.debuffTicks + 1
+  for i = 1, #DEBUFFS do
+    local d = DEBUFFS[i]
+    if WT.Knows(d.name) then
+      local st = f.debuffs[d.name]
+      local left, stacks, dur
+      if live then left, stacks, dur = liveDebuff(d) end
+      if left ~= nil then
+        st.live = true
+        if dur and dur > 0 then st.liveDur = dur end
+      elseif st.guid == guid and st.expires > now then
+        left, stacks = st.expires - now, st.stacks
+      else
+        left, stacks = 0, 0
+      end
+      if left > 0 then st.up = st.up + TICK; st.everUp = true end
+      if tips[d.key] and now - f.start > 3 then
+        if left == 0 then
+          if st.everUp then WT.Tip(d.key, d.msgDown, 30, d.idDown)
+          elseif now - f.start > 6 then WT.Tip(d.key, d.msgMissing, 45, d.idMissing) end
+        elseif left <= d.warn then
+          WT.Tip(d.key, ("%s drops in %ds"):format(d.name, math.ceil(left)), 20, d.idSoon)
+        elseif d.maxStacks and stacks < d.maxStacks and now - (st.lastCast or 0) > 3 then
+          WT.Tip(d.key, ("Sunder Armor: %d of %d, keep stacking"):format(stacks, d.maxStacks), 15, d.idStacks)
+        end
+      end
+    end
+  end
+end
+
 local function tick()
   local f = WT.fight
   if not f then return end
@@ -294,6 +400,9 @@ local function tick()
     end
   end
 
+  -- Sunder Armor / Demoralizing Shout / Thunder Clap on the boss.
+  debuffTick(f, now)
+
   -- Reactive abilities (off by default).
   for _, n in ipairs(REACTIVE) do
     local id = WT.spells[n]
@@ -312,7 +421,9 @@ local function startFight()
   WT.fight = {
     start = GetTime(), tips = {}, prevExec = false, rageSamples = 0, rageCapped = 0, shoutMissing = 0,
     casts = {}, castTimes = {}, execCasts = 0, wasReady = {}, pullReady = {},
+    debuffs = {}, debuffTicks = 0,
   }
+  for _, d in ipairs(DEBUFFS) do WT.fight.debuffs[d.name] = { stacks = 0, expires = 0, up = 0 } end
   for _, n in ipairs(BIG_COOLDOWNS) do
     if WT.Knows(n) then WT.fight.pullReady[n] = WT.CooldownLeftTracked(n) end
   end
@@ -385,6 +496,8 @@ WT.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
     f.casts[spellID] = (f.casts[spellID] or 0) + 1
     f.castTimes[#f.castTimes + 1] = GetTime()
     if name == "Execute" then f.execCasts = f.execCasts + 1 end
+    local d = DEBUFF_BY_NAME[name]
+    if d then noteDebuffCast(d, f, GetTime()) end
   end
 end)
 WT.On("SPELLS_CHANGED", function() nameById.stale = true end)

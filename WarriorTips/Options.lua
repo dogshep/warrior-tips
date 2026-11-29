@@ -116,6 +116,9 @@ local TIPS = {
   { "shout", "Battle Shout", "About to drop, or down." },
   { "reactive", "Overpower / Revenge", "When they light up." },
   { "melee", "Get in melee", "A red line above the tips while you are in combat and out of melee range of your target." },
+  { "sunder", "Sunder Armor", "On a boss: missing, under 5 stacks, or about to drop. Counts your own Sunders." },
+  { "demo", "Demoralizing Shout", "On a boss: missing or about to drop. Counts your own shouts." },
+  { "thunder", "Thunder Clap", "On a boss: missing or about to drop. Counts your own Thunder Claps." },
 }
 
 local function build()

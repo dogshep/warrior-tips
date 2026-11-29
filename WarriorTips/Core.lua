@@ -28,6 +28,9 @@ local DEFAULTS = {
     shout = true,        -- Battle Shout missing or about to drop
     reactive = false,    -- Overpower / Revenge usable
     melee = false,       -- red "Get in melee" line while in combat out of melee range (opt in)
+    sunder = false,      -- Sunder Armor missing, under 5 stacks or about to drop on a boss (opt in)
+    demo = false,        -- Demoralizing Shout missing or about to drop on a boss (opt in)
+    thunder = false,     -- Thunder Clap missing or about to drop on a boss (opt in)
   },
   point = nil,           -- saved position of the tip text
   fontSize = 18,         -- tip text size; the rage line is a bit smaller
@@ -76,7 +79,7 @@ end
 WT.spells = {}
 local SPELLS = { "Execute", "Death Wish", "Recklessness", "Bloodrage", "Blood Fury",
   "Battle Shout", "Heroic Strike", "Cleave", "Overpower", "Revenge", "Bloodthirst",
-  "Mortal Strike", "Whirlwind" }
+  "Mortal Strike", "Whirlwind", "Sunder Armor", "Demoralizing Shout", "Thunder Clap" }
 
 function WT.RefreshSpells()
   wipe(WT.spells)
@@ -374,7 +377,7 @@ WT.On("SPELLS_CHANGED", function() WT.RefreshSpells() end)
 ---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
-local TIP_NAMES = { "execute", "cooldowns", "rage", "shout", "reactive", "melee" }
+local TIP_NAMES = { "execute", "cooldowns", "rage", "shout", "reactive", "melee", "sunder", "demo", "thunder" }
 
 local function status()
   local db = WT.db

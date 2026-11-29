@@ -23,7 +23,8 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m:gsu
 SlashCmdList = {}
 local TOC_VERSION = io.open("WarriorTips/WarriorTips.toc"):read("*a"):match("## Version: (%S+)")
 C_AddOns = { GetAddOnMetadata = function(name, field) if name == "WarriorTips" and field == "Version" then return TOC_VERSION end end }
-local IDS = { Execute = 101, ["Death Wish"] = 102, Recklessness = 103, ["Battle Shout"] = 104, Bloodthirst = 105, Whirlwind = 106, ["Heroic Strike"] = 107 }
+local IDS = { Execute = 101, ["Death Wish"] = 102, Recklessness = 103, ["Battle Shout"] = 104, Bloodthirst = 105, Whirlwind = 106, ["Heroic Strike"] = 107,
+  ["Sunder Armor"] = 108, ["Demoralizing Shout"] = 109, ["Thunder Clap"] = 110 }
 local NAMES = {}; for k, v in pairs(IDS) do NAMES[v] = k end; NAMES[6603] = "Auto Attack"
 C_Spell = {
   GetSpellInfo = function(n) return IDS[n] and { spellID = IDS[n], name = n } end,
@@ -39,6 +40,13 @@ C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
   if SECRET_MODE and inCombat then return nil end   -- Forever returns nil for a hidden aura
   if id == 104 and state.shoutExp > now then return { expirationTime = state.shoutExp, duration = 120 } end
 end }
+-- Target debuffs from anyone. Forever hides them in combat (secret mode); readable mode sees them.
+state.targetAuras = {}
+C_UnitAuras.GetAuraDataBySpellName = function(unit, name, filter)
+  if SECRET_MODE and inCombat then return nil end
+  local a = state.targetAuras[name]
+  if unit == "target" and filter == "HARMFUL" and a and a.expirationTime > now then return a end
+end
 C_Secrets = { ShouldSpellAuraBeSecret = function() return SECRET_MODE and inCombat end, HasSecretRestrictions = function() return true end,
   ShouldAurasBeSecret = function() return SECRET_MODE and inCombat end }
 CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
@@ -72,7 +80,7 @@ UnitPower = function() return hide(state.rage) end
 UnitHealth = function(u) return SECRET end
 UnitExists = function() return true end
 UnitCanAttack = function() return true end
-UnitLevel = function() return -1 end
+UnitLevel = function(u) return u == "player" and 60 or -1 end
 UnitClassification = function() return "worldboss" end
 UnitClass = function() return "Warrior", "WARRIOR" end
 UnitGUID = function() return "Player-1" end
@@ -133,6 +141,11 @@ local function cast(name)
   local id = IDS[name]
   if CD[id] then state.cdStart[id] = now end
   if name == "Battle Shout" then state.shoutExp = now + 120 end
+  if name == "Sunder Armor" or name == "Demoralizing Shout" or name == "Thunder Clap" then
+    local a = state.targetAuras[name]
+    local n = a and a.expirationTime > now and a.applications or 0
+    state.targetAuras[name] = { expirationTime = now + 30, duration = 30, applications = name == "Sunder Armor" and math.min(5, n + 1) or 0 }
+  end
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-" .. now, id)
 end
 -- Fight for `sec` seconds pressing Bloodthirst every 10s (too slow on purpose).
@@ -322,3 +335,57 @@ local noted = false
 for _, l in ipairs(ns.lastReport.lines) do if l:find("No readable casts", 1, true) then noted = true end end
 assert(noted, "hidden-cast note missing")
 print("== hidden casts card ok")
+
+-- Boss debuffs: Sunder Armor stacks, Demoralizing Shout and Thunder Clap missing or about to drop.
+SlashCmdList.WARRIORTIPS("report boss")
+UnitLevel = function(u) return u == "player" and 60 or -1 end
+UnitClassification = function() return "worldboss" end
+for _, k in ipairs({ "sunder", "demo", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " on") end
+state.targetHp = 1
+local function debuffFight(script)
+  local from = #shown + 1
+  inCombat = true
+  fire("PLAYER_REGEN_DISABLED")
+  fire("ENCOUNTER_START")
+  script()
+  inCombat = false
+  fire("PLAYER_REGEN_ENABLED")
+  advance(3)
+  local got = {}
+  for i = from, #shown do got[#got + 1] = shown[i].text end
+  return table.concat(got, "\n")
+end
+local function has(text, s) return text:find(s, 1, true) ~= nil end
+advance(120)   -- clear tip throttles from earlier fights
+local got = debuffFight(function()
+  fight(1); cast("Sunder Armor"); fight(1); cast("Sunder Armor")
+  fight(14)                                            -- 2 of 5, keep stacking; Demo / TC missing
+  cast("Demoralizing Shout"); cast("Thunder Clap")
+  for _ = 1, 3 do fight(2); cast("Sunder Armor") end
+  fight(20)                                            -- all three run out about 30s after the last cast
+  fight(15)
+end)
+print("== boss debuff tips\n  " .. got:gsub("\n", "\n  "))
+for _, t in ipairs({ "Sunder Armor: 2 of 5, keep stacking", "Thunder Clap is not on the boss",
+  "drops in", "fell off the boss: recast it" }) do assert(has(got, t), "debuff tip missing: " .. t) end
+local upLine = false
+for _, l in ipairs(ns.lastReport.lines) do if l:find("Sunder Armor up", 1, true) then upLine = true end end
+assert(upLine, "report card has no Sunder Armor uptime line")
+for _, l in ipairs(ns.lastReport.lines) do if l:find(" up ", 1, true) then print("  card: " .. l) end end
+
+if not SECRET_MODE then
+  -- Another warrior keeps 5 Sunders up: the live aura shows it, so no Sunder tip.
+  advance(120)
+  got = debuffFight(function()
+    for _ = 1, 8 do state.targetAuras["Sunder Armor"] = { expirationTime = now + 30, duration = 30, applications = 5 }; advance(5) end
+  end)
+  assert(not has(got, "Sunder"), "Sunder tip despite another warrior's 5 stacks:\n" .. got)
+  print("== another warrior's Sunders seen live ok")
+end
+-- Tips off: nothing about debuffs.
+for _, k in ipairs({ "sunder", "demo", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " off") end
+state.targetAuras = {}
+advance(120)
+got = debuffFight(function() advance(40) end)
+assert(not has(got, "Sunder") and not has(got, "Thunder") and not has(got, "Demoralizing"), "debuff tips while off:\n" .. got)
+print("== boss debuff tips ok")
