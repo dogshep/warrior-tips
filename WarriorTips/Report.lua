@@ -70,13 +70,19 @@ local RW, RPAD = 440, 16
 local function buildWindow()
   win = CreateFrame("Frame", "WarriorTipsReport", UIParent, "BackdropTemplate")
   win:SetSize(RW, 120)
-  win:SetPoint("CENTER", 0, 120)
+  -- Reopens where it was last dragged to.
+  local p = WT.db and WT.db.reportPoint
+  if p then win:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else win:SetPoint("CENTER", 0, 120) end
   win:SetFrameStrata("DIALOG")
   win:SetMovable(true)
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  win:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local a, _, b, x, y = self:GetPoint()
+    if a and WT.db then WT.db.reportPoint = { a, b, x, y } end
+  end)
   win:SetClampedToScreen(true)
   if win.SetBackdrop then
     win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -105,8 +111,8 @@ local function drawCard(card)
     if not ok then win = nil end
   end
   if not win then
-    for _, l in ipairs(card.lines) do WT.Print(l) end
-    for i, a in ipairs(card.advice) do WT.Print(("Next time %d: %s"):format(i, a)) end
+    for _, l in ipairs(card.lines) do WT.Chat(l) end
+    for i, a in ipairs(card.advice) do WT.Chat(("Next time %d: %s"):format(i, a)) end
     return
   end
   local text = {}
@@ -231,7 +237,7 @@ local function report(f)
       local st = f.debuffs[d.name]
       if WT.db.tips[d.key] and WT.Knows(d.name) and st then
         local pct = math.floor(st.up / seen * 100 + 0.5)
-        local how = st.live and "" or " (from your own casts)"
+        local how = not st.live and " (from your own casts)" or st.covered and (" (" .. d.alt .. " counted)") or ""
         table.insert(lines, ("%s up %d%% of the time you had the boss targeted%s."):format(d.name, pct, how))
         if pct < 70 and not countsUnreliable then
           table.insert(advice, ("%s was up only %d%% of the fight. %s"):format(d.name, pct,
@@ -260,7 +266,7 @@ end
 
 -- Debug mode: everything the addon saw, whatever the fight.
 function debugReport(f, meter)
-  local P = function(s) WT.Print("|cff88ccff[debug]|r " .. s); if WT.CopyAppend then WT.CopyAppend("[debug] " .. s) end end
+  local P = function(s) WT.Log("[debug] " .. s) end
   local dur = f.stop - f.start
   P(("fight %.1fs, boss %s, tips shown: %s"):format(dur, tostring(f.boss or false),
     #f.tips > 0 and table.concat(f.tips, ", ") or "none"))
@@ -340,6 +346,6 @@ function WT.OnFightEnd(f)
   -- The meter needs a moment after combat to settle.
   C_Timer.After(1.5, function()
     local ok, err = pcall(report, f)
-    if not ok and WT.debug then WT.Print("report error: " .. tostring(err)) end
+    if not ok and WT.debug then WT.Log("report error: " .. tostring(err)) end
   end)
 end

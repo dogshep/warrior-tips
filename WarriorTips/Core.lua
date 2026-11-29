@@ -28,11 +28,12 @@ local DEFAULTS = {
     shout = true,        -- Battle Shout missing or about to drop
     reactive = false,    -- Overpower / Revenge usable
     melee = false,       -- red "Get in melee" line while in combat out of melee range (opt in)
-    sunder = false,      -- Sunder Armor missing, under 5 stacks or about to drop on a boss (opt in)
-    demo = false,        -- Demoralizing Shout missing or about to drop on a boss (opt in)
-    thunder = false,     -- Thunder Clap missing or about to drop on a boss (opt in)
+    sunder = false,      -- Sunder Armor dot on a boss: stacks, about to drop, missing (opt in)
+    demo = false,        -- Demoralizing Shout dot on a boss (opt in)
+    thunder = false,     -- Thunder Clap dot on a boss (opt in)
   },
   point = nil,           -- saved position of the tip text
+  reportPoint = nil,     -- saved position of the report card window
   fontSize = 18,         -- tip text size; the rage line is a bit smaller
   color = { 1, 0.82, 0.3 },      -- tip text color
   rageColor = { 1, 0.82, 0.3 },  -- rage capped line color
@@ -70,8 +71,42 @@ function WT.ReadField(field, fn, ...)
   return v
 end
 
+-- Lines an addon adds to the chat window taint its history on Forever: clicking a hidden
+-- (secret) message there, such as a censored whisper, then errors with "execution tainted by
+-- WarriorTips". So the addon never writes to chat. Replies to slash commands show on the tip
+-- text (one line) or in the copy window (several); debug lines and errors go to WT.Log.
+local pending = {}
+local function flushPrint()
+  local lines = pending
+  pending = {}
+  if #lines == 1 and WT.Show then
+    WT.Show("Warrior Tips: " .. lines[1], true)
+  elseif WT.ShowCopyWindow then
+    WT.ShowCopyWindow("Warrior Tips", table.concat(lines, "\n"))
+  end
+end
 function WT.Print(msg)
+  pending[#pending + 1] = msg
+  if #pending == 1 then C_Timer.After(0, flushPrint) end
+end
+
+-- Chat, only as a last resort when a window cannot be built.
+function WT.Chat(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffc79c6eWarrior Tips|r: " .. msg)
+end
+
+-- Debug log: kept in memory (last 300 lines), shown with /wtips log.
+WT.debugLog = {}
+function WT.Log(msg)
+  local log = WT.debugLog
+  log[#log + 1] = ("%.0f %s"):format(GetTime(), msg)
+  if #log > 300 then table.remove(log, 1) end
+  if WT.CopyAppend then WT.CopyAppend(msg) end
+end
+
+function WT.ShowLog()
+  if #WT.debugLog == 0 then WT.Print("debug log is empty (debug mode adds a block after every fight)"); return end
+  WT.ShowCopyWindow("Warrior Tips: debug log", table.concat(WT.debugLog, "\n"))
 end
 
 -- Spell lookup by English name. Forever uses its own spell ids, so ids are
@@ -233,6 +268,7 @@ function WT.ApplyStyle()
   frame:SetSize(math.max(420, size * 30), size * 2 + 4)
   if WT.StyleRage then WT.StyleRage(FONT, math.floor(size * 0.8 + 0.5)) end
   if WT.StyleMelee then WT.StyleMelee(FONT, size) end
+  if WT.StyleDots then WT.StyleDots(size) end
 end
 
 -- Named colors for /wtips color, or a hex code like ff8800.
@@ -282,12 +318,12 @@ end)
 local lastTip, lastByKey = 0, {}
 
 -- Show a message on the tip frame.
-function WT.Show(msg)
+function WT.Show(msg, quiet)
   text:SetText(msg)
   frame:SetAlpha(1)
   frame:Show()
   shownAt = GetTime()
-  if WT.db.sound then PlaySound(SOUNDKIT.RAID_WARNING) end
+  if WT.db.sound and not quiet then PlaySound(SOUNDKIT.RAID_WARNING) end
 end
 
 -- Show a tip. key is the setting that turns it on; repeats of the same tip
@@ -308,6 +344,7 @@ end
 function WT.ShowSample()
   WT.Show("Execute phase: Execute is your main button now")
   if WT.PreviewRage then WT.PreviewRage(4) end
+  if WT.PreviewDots then WT.PreviewDots(4) end
 end
 
 local function placeFrame()
@@ -346,7 +383,7 @@ local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...)
   for _, fn in ipairs(handlers[event]) do
     local ok, err = pcall(fn, event, ...)
-    if not ok and WT.debug then WT.Print("error in " .. event .. ": " .. tostring(err)) end
+    if not ok and WT.debug then WT.Log("error in " .. event .. ": " .. tostring(err)) end
   end
 end)
 
@@ -404,6 +441,7 @@ local function help()
   WT.Print("  /wtips sound on|off, /wtips unlock | lock, /wtips test")
   WT.Print("  /wtips probe  - check what Forever lets addons read in your next fight; /wtips probe show reopens the last results")
   WT.Print("  /wtips debug on|off  - full report card after every fight and debuff tips on any mob, for testing")
+  WT.Print("  /wtips log  - debug details and errors from this session, ready to copy")
   WT.Print("  /wtips status, /wtips help")
 end
 
@@ -445,7 +483,8 @@ SlashCmdList.WARRIORTIPS = function(input)
   elseif cmd == "debug" then
     if a == "on" or a == "off" then WT.debug = a == "on" else WT.debug = not WT.debug end
     db.debug = WT.debug
-    WT.Print("debug mode " .. (WT.debug and "on: full report card after every fight, plus errors" or "off"))
+    WT.Print("debug mode " .. (WT.debug and "on: full report card after every fight; details and errors in /wtips log" or "off"))
+  elseif cmd == "log" then WT.ShowLog()
   elseif cmd == "status" then status()
   else help() end
   if WT.RefreshOptions then WT.RefreshOptions() end

@@ -24,15 +24,15 @@ What Forever lets addons read in combat (probe run on 2026-11-27): spell usabili
 | "Battle Shout drops in 5s" / "Battle Shout is down" | `shout` (on) | The buff's time left before the pull, plus your own Battle Shout casts |
 | "Overpower!" / "Revenge!" when they light up | `reactive` (off) | Spell usability |
 | Red "Get in melee" above the tips while in combat out of melee range | `melee` (off) | Melee ability range check |
-| "Sunder Armor the boss: 0 of 5", "Sunder Armor: 3 of 5, keep stacking", "Sunder Armor drops in 5s", "Sunder Armor fell off the boss" | `sunder` (off) | Your own Sunder casts on the boss target: each adds a stack and restarts the 30s timer |
-| "Demoralizing Shout is not on the boss" / "drops in 3s" / "fell off the boss" | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
-| "Thunder Clap is not on the boss" / "drops in 3s" / "fell off the boss" | `thunder` (off) | Your own Thunder Clap casts with a boss targeted (30s at level 58+, shorter at lower ranks) |
+| Sunder Armor dot with the stack count: green at 5 stacks, yellow under 5 or in the last 5s, red when missing | `sunder` (off) | Your own Sunder casts on the boss target: each adds a stack and restarts the 30s timer |
+| Demoralizing Shout dot: green up, yellow in the last 3s, red missing | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
+| Thunder Clap dot: green up, yellow in the last 3s, red missing | `thunder` (off) | Your own Thunder Clap casts with a boss targeted (30s at level 58+, shorter at lower ranks) |
 
-The three boss debuff tips only run while you have a boss targeted (any attackable target in debug mode, for testing on trash or a dummy), and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs.
+The debuff dots are round spell icons in a row under the tips (they move with them), one for each of the three you turn on, all shown at once. They show only in combat while you have a boss targeted (any attackable target in debug mode, for testing on trash or a dummy), and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs, and a rogue's Expose Armor counts as Sunder and a druid's Demoralizing Roar as Demo Shout (they don't stack and are as strong). The probe also says whether other group members' cast events are readable, which would let the addon track those from their casts instead.
 
 A tip whose data is hidden stays quiet; nothing errors. There are at least 4 seconds between any two tips and each tip has its own repeat cooldown.
 
-After a boss fight (or every fight over 15 s with `/wtips report all`) the report card window shows fight length, DPS and your top damage sources from Blizzard's damage meter, how many Executes you cast in the Execute phase, Bloodthirst / Mortal Strike / Whirlwind casts against how many were possible, whether Death Wish / Recklessness were ready and unused, Battle Shout downtime, and on bosses the uptime of Sunder Armor, Demoralizing Shout and Thunder Clap for each of those tips you turned on. Cooldown use is only judged on bosses, because on dungeon trash the group's pace decides whether cooldowns are back.
+After a boss fight (or every fight over 15 s with `/wtips report all`) the report card window shows fight length, DPS and your top damage sources from Blizzard's damage meter, how many Executes you cast in the Execute phase, Bloodthirst / Mortal Strike / Whirlwind casts against how many were possible, whether Death Wish / Recklessness were ready and unused, Battle Shout downtime, and on bosses the uptime of Sunder Armor, Demoralizing Shout and Thunder Clap for each of those dots you turned on. Drag the card anywhere; it reopens there, also after a /reload. Cooldown use is only judged on bosses, because on dungeon trash the group's pace decides whether cooldowns are back.
 
 ## Options window
 
@@ -58,10 +58,14 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips test                show a sample tip
 /wtips probe               check what Forever lets addons read in combat
 /wtips debug on|off        testing: full report card after every fight, even short
-                           trash, with every number the addon saw, plus Lua errors;
-                           the Sunder / Demo Shout / Thunder Clap tips run on any mob
+                           trash; every number the addon saw and any Lua errors go
+                           to the debug log;
+                           the Sunder / Demo Shout / Thunder Clap dots show on any mob
+/wtips log                 the debug log, in a window ready to copy
 /wtips status
 ```
+
+The addon never writes to the chat window: on Forever, addon lines in chat taint the chat history, and clicking a hidden message there (a censored whisper) then errors. Replies to commands show on the tip text, or in the copy window when there are several lines.
 
 Settings are per character. Spell names are matched in English, so a non-English client needs the names in `Core.lua` translated.
 
