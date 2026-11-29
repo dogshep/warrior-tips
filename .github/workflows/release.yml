@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.5.0 to build the addon zip. It is attached to a GitHub release, and uploaded to CurseForge
-# when the CF_API_KEY secret is set and the toc files carry an `## X-Curse-Project-ID`.
+# Push a tag like v0.6.1 to build the addon zip. It is attached to a GitHub release, and uploaded to CurseForge
+# (project 1835826, set by `## X-Curse-Project-ID` in the tocs) when the CF_API_KEY repo secret is set.
 on:
   push:
     tags: ['v*']
