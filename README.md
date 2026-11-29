@@ -1,6 +1,6 @@
 # Warrior Tips (in-game addon)
 
-A small WoW Forever addon that gives quiet, opt-in tips while you play a warrior, and a short report card window after boss fights that says what to do better next time. It is a companion to the web analyzer: the analyzer does the deep review from a combat log, the addon nudges you live.
+A small WoW Forever addon that gives quiet, opt-in tips while you play a warrior, and a short report card window after boss fights that says what to do better next time. It is a companion to the [web analyzer](https://github.com/dogshep/warrior-dps-analyzer): the analyzer does the deep review from a combat log, the addon nudges you live.
 
 ## Install
 
@@ -60,4 +60,8 @@ Settings are per character. Spell names are matched in English, so a non-English
 
 ## Testing offline
 
-`lua5.1 tests/addon/run.lua` runs the addon against a mocked Forever API through a boss fight and prints the tips and the report card. `lua5.1 tests/addon/run.lua secret` does the same with what the probe found on Forever: rage, health and cooldowns secret in combat, buffs coming back empty, own casts readable.
+`lua5.1 tests/run.lua` runs the addon against a mocked Forever API through a boss fight and prints the tips and the report card. `lua5.1 tests/run.lua secret` does the same with what the probe found on Forever: rage, health and cooldowns secret in combat, buffs coming back empty, own casts readable.
+
+## Releasing
+
+Bump `## Version` in both toc files, commit, then push a tag matching it (`git tag v0.5.0 && git push origin v0.5.0`). The Release workflow runs the tests, checks the tag against the toc, builds the zip and attaches it to a GitHub release. To also publish to CurseForge, add the repo secret `CF_API_KEY` and put `## X-Curse-Project-ID: <id>` in both toc files.

@@ -1,5 +1,5 @@
 -- Offline smoke test for addon/WarriorTips with a mocked WoW Forever API.
--- Run: lua5.1 tests/addon/run.lua [secret]
+-- Run: lua5.1 tests/run.lua [secret]
 -- "secret" mirrors what /wtips probe found on Forever: in combat rage, health and
 -- cooldowns are secret, auras come back nil, own cast spell ids stay readable.
 local SECRET_MODE = arg[1] == "secret"
@@ -110,7 +110,7 @@ UIParent = newObj()
 
 local ns = {}
 for _, file in ipairs({ "Core.lua", "Probe.lua", "Tips.lua", "Report.lua", "Options.lua" }) do
-  assert(loadfile("addon/WarriorTips/" .. file))("WarriorTips", ns)
+  assert(loadfile("WarriorTips/" .. file))("WarriorTips", ns)
 end
 local function fire(e, ...) for _, f in ipairs(frames) do local ev, h = rawget(f, "events"), rawget(f, "OnEvent"); if ev and ev[e] and h then h(f, e, ...) end end end
 local function advance(sec)

@@ -1,0 +1,5 @@
+package-as: WarriorTips
+ignore:
+  - tests
+  - README.md
+  - .github

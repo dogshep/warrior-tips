@@ -1,0 +1,32 @@
+name: Release
+
+# Push a tag like v0.5.0 to build the addon zip. It is attached to a GitHub release, and uploaded to CurseForge
+# when the CF_API_KEY secret is set and the toc files carry an `## X-Curse-Project-ID`.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - name: Addon test
+        run: lua5.1 tests/run.lua && lua5.1 tests/run.lua secret
+      - name: Check the tag matches the toc version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^## Version: $v\$" WarriorTips/WarriorTips.toc || { echo "toc Version is not $v"; exit 1; }
+      - name: Package and publish
+        uses: BigWigsMods/packager@v2
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

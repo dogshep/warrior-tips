@@ -1,0 +1,27 @@
+name: Tests
+
+# Offline smoke test with a mocked WoW API, run on every pull request and on pushes to other branches.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - name: Addon test
+        run: lua5.1 tests/run.lua && lua5.1 tests/run.lua secret
