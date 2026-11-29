@@ -385,7 +385,7 @@ local got = debuffFight(function()
   expectDots("S soon 2 | D down | T down", "2 Sunders")
   cast("Demoralizing Shout"); cast("Thunder Clap")
   for _ = 1, 3 do fight(1); cast("Sunder Armor") end
-  fight(1); expectDots("S up 5 | D up | T up", "all up, 5 Sunders")
+  fight(1); expectDots("S - | D - | T -", "all up, 5 Sunders: dots hide")
   fight(25); expectDots("S soon 5 | D soon | T soon", "all about to drop")
   fight(6); expectDots("S down | D down | T down", "all fell off")
   fight(10)
@@ -399,11 +399,11 @@ for _, l in ipairs(ns.lastReport.lines) do if l:find(" up ", 1, true) then print
 print("== boss debuff dots ok")
 
 if not SECRET_MODE then
-  -- Another warrior keeps 5 Sunders up: the live aura shows it, so the Sunder dot is green.
+  -- Another warrior keeps 5 Sunders up: the live aura shows it, so the Sunder dot hides.
   advance(120)
   debuffFight(function()
     for _ = 1, 4 do state.targetAuras["Sunder Armor"] = { expirationTime = now + 30, duration = 30, applications = 5 }; advance(5) end
-    expectDots("S up 5 | D down | T down", "another warrior's Sunders")
+    expectDots("S - | D down | T down", "another warrior's Sunders")
   end)
   print("== another warrior's Sunders seen live ok")
   -- A rogue's Expose Armor covers Sunder; a druid's Demoralizing Roar covers Demo Shout.
@@ -414,7 +414,7 @@ if not SECRET_MODE then
       state.targetAuras["Demoralizing Roar"] = { expirationTime = now + 30, duration = 30, applications = 0 }
       fight(6)
     end
-    expectDots("S up 5 | D up | T down", "Expose Armor and Demoralizing Roar")
+    expectDots("S - | D - | T down", "Expose Armor and Demoralizing Roar")
   end)
   local covered = false
   for _, l in ipairs(ns.lastReport.lines) do if l:find("(Expose Armor counted)", 1, true) then covered = true end end
