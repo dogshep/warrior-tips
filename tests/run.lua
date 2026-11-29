@@ -21,6 +21,8 @@ Enum = { PowerType = { Rage = 1 }, AddOnRestrictionState = { Activating = 1 }, L
 SOUNDKIT = { RAID_WARNING = 1 }; PlaySound = function() end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) printed[#printed + 1] = m:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end }
 SlashCmdList = {}
+local TOC_VERSION = io.open("WarriorTips/WarriorTips.toc"):read("*a"):match("## Version: (%S+)")
+C_AddOns = { GetAddOnMetadata = function(name, field) if name == "WarriorTips" and field == "Version" then return TOC_VERSION end end }
 local IDS = { Execute = 101, ["Death Wish"] = 102, Recklessness = 103, ["Battle Shout"] = 104, Bloodthirst = 105, Whirlwind = 106, ["Heroic Strike"] = 107 }
 local NAMES = {}; for k, v in pairs(IDS) do NAMES[v] = k end; NAMES[6603] = "Auto Attack"
 C_Spell = {
@@ -112,6 +114,7 @@ local ns = {}
 for _, file in ipairs({ "Core.lua", "Probe.lua", "Tips.lua", "Report.lua", "Options.lua" }) do
   assert(loadfile("WarriorTips/" .. file))("WarriorTips", ns)
 end
+assert(TOC_VERSION and ns.version == TOC_VERSION, "version comes from the toc: " .. tostring(ns.version))
 local function fire(e, ...) for _, f in ipairs(frames) do local ev, h = rawget(f, "events"), rawget(f, "OnEvent"); if ev and ev[e] and h then h(f, e, ...) end end end
 local function advance(sec)
   local stop = now + sec

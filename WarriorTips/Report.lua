@@ -1,4 +1,4 @@
--- Warrior Tips: a short report card in chat after a fight.
+-- Warrior Tips: a short report card window after a fight.
 --
 -- Built from Blizzard's own damage meter (C_DamageMeter), which is secret in
 -- combat but readable once combat ends, plus what the live tips saw.
@@ -52,7 +52,11 @@ end
 local function usedDuring(name, f)
   if castsOf(f, name) > 0 then return true end
   local start = WT.CooldownStart(name)
-  if start == nil then return next(f.casts) and false or nil end
+  if start == nil then
+    -- Cooldown hidden: if we saw other casts but not this one, it was not used.
+    if next(f.casts) then return false end
+    return nil
+  end
   return start > 0 and start >= f.start - 1
 end
 
@@ -286,7 +290,7 @@ function debugReport(f, meter)
   local m = f.meleeStats
   if m then
     P(("melee range checks (%.2fs each): in range %d, out of range %d, unreadable %d, no attackable target %d, no melee spell %d; line shown for %.1fs, option %s, checked with %s")
-      :format(0.25, m.inRange, m.out, m.unreadable, m.noTarget, m.noSpell, f.meleeOut or 0, WT.db.tips.melee and "on" or "off", select(2, WT.MeleeSpell()) or "nothing"))
+      :format(WT.TICK, m.inRange, m.out, m.unreadable, m.noTarget, m.noSpell, f.meleeOut or 0, WT.db.tips.melee and "on" or "off", select(2, WT.MeleeSpell()) or "nothing"))
   end
   P(("Battle Shout: %s, down about %ds"):format(f.shoutSource or "not tracked", math.floor(f.shoutMissing)))
 end

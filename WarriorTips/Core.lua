@@ -9,7 +9,11 @@
 local ADDON, WT = ...
 _G.WarriorTips = WT
 
-WT.version = "0.4.0"
+-- The version lives in the toc files only (the release workflow checks the tag against them).
+local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+local okMeta, tocVersion = false, nil
+if getMeta then okMeta, tocVersion = pcall(getMeta, ADDON, "Version") end
+WT.version = okMeta and type(tocVersion) == "string" and tocVersion or "dev"
 
 local DEFAULTS = {
   enabled = true,
@@ -224,7 +228,7 @@ function WT.ApplyStyle()
   pcall(text.SetFont, text, FONT, size, "OUTLINE")
   text:SetTextColor(db.color[1], db.color[2], db.color[3])
   frame:SetSize(math.max(420, size * 30), size * 2 + 4)
-  if WT.StyleRage then WT.StyleRage(FONT, math.floor(size * 0.8 + 0.5), db.rageColor) end
+  if WT.StyleRage then WT.StyleRage(FONT, math.floor(size * 0.8 + 0.5)) end
   if WT.StyleMelee then WT.StyleMelee(FONT, size) end
 end
 
