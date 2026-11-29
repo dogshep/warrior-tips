@@ -116,9 +116,9 @@ local TIPS = {
   { "shout", "Battle Shout", "About to drop, or down." },
   { "reactive", "Overpower / Revenge", "When they light up." },
   { "melee", "Get in melee", "A red line above the tips while you are in combat and out of melee range of your target." },
-  { "sunder", "Sunder Armor dot", "On a boss: green up, yellow under 5 stacks or about to drop, red missing." },
-  { "demo", "Demoralizing Shout dot", "On a boss: green up, yellow about to drop, red missing." },
-  { "thunder", "Thunder Clap dot", "On a boss: green up, yellow about to drop, red missing." },
+  { "sunder", "Sunder Armor dot", "On a boss: yellow under 5 stacks or about to drop, red missing, hidden at 5 stacks." },
+  { "demo", "Demoralizing Shout dot", "On a boss: yellow about to drop, red missing, hidden while up." },
+  { "thunder", "Thunder Clap dot", "On a boss: yellow about to drop, red missing, hidden while up." },
 }
 
 local function build()
