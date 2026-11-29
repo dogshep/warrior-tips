@@ -2,7 +2,7 @@
 ## Title: Warrior Tips
 ## Notes: Quiet, opt-in live tips for warriors on WoW Forever, plus a short report card after each fight.
 ## Author: Shep
-## Version: 0.6.0
+## Version: 0.7.0
 ## X-Curse-Project-ID: 1835826
 ## SavedVariablesPerCharacter: WarriorTipsDB
 

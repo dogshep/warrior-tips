@@ -27,6 +27,7 @@ local DEFAULTS = {
     rage = true,         -- rage capping (a display-only indicator when rage is secret)
     shout = true,        -- Battle Shout missing or about to drop
     reactive = false,    -- Overpower / Revenge usable
+    overpower = false,   -- Overpower dot: the target dodged, Overpower is open for 5s, in any stance (opt in)
     melee = false,       -- red "Get in melee" line while in combat out of melee range (opt in)
     sunder = false,      -- Sunder Armor dot on a boss: stacks, about to drop, missing (opt in)
     demo = false,        -- Demoralizing Shout dot on a boss (opt in)
@@ -414,7 +415,7 @@ WT.On("SPELLS_CHANGED", function() WT.RefreshSpells() end)
 ---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
-local TIP_NAMES = { "execute", "cooldowns", "rage", "shout", "reactive", "melee", "sunder", "demo", "thunder" }
+local TIP_NAMES = { "execute", "cooldowns", "rage", "shout", "reactive", "overpower", "melee", "sunder", "demo", "thunder" }
 
 local function status()
   local db = WT.db
