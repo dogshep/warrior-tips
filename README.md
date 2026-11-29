@@ -58,10 +58,14 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips test                show a sample tip
 /wtips probe               check what Forever lets addons read in combat
 /wtips debug on|off        testing: full report card after every fight, even short
-                           trash, with every number the addon saw, plus Lua errors;
+                           trash; every number the addon saw and any Lua errors go
+                           to the debug log;
                            the Sunder / Demo Shout / Thunder Clap dots show on any mob
+/wtips log                 the debug log, in a window ready to copy
 /wtips status
 ```
+
+The addon never writes to the chat window: on Forever, addon lines in chat taint the chat history, and clicking a hidden message there (a censored whisper) then errors. Replies to commands show on the tip text, or in the copy window when there are several lines.
 
 Settings are per character. Spell names are matched in English, so a non-English client needs the names in `Core.lua` translated.
 

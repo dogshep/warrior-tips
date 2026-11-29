@@ -111,8 +111,8 @@ local function drawCard(card)
     if not ok then win = nil end
   end
   if not win then
-    for _, l in ipairs(card.lines) do WT.Print(l) end
-    for i, a in ipairs(card.advice) do WT.Print(("Next time %d: %s"):format(i, a)) end
+    for _, l in ipairs(card.lines) do WT.Chat(l) end
+    for i, a in ipairs(card.advice) do WT.Chat(("Next time %d: %s"):format(i, a)) end
     return
   end
   local text = {}
@@ -266,7 +266,7 @@ end
 
 -- Debug mode: everything the addon saw, whatever the fight.
 function debugReport(f, meter)
-  local P = function(s) WT.Print("|cff88ccff[debug]|r " .. s); if WT.CopyAppend then WT.CopyAppend("[debug] " .. s) end end
+  local P = function(s) WT.Log("[debug] " .. s) end
   local dur = f.stop - f.start
   P(("fight %.1fs, boss %s, tips shown: %s"):format(dur, tostring(f.boss or false),
     #f.tips > 0 and table.concat(f.tips, ", ") or "none"))
@@ -346,6 +346,6 @@ function WT.OnFightEnd(f)
   -- The meter needs a moment after combat to settle.
   C_Timer.After(1.5, function()
     local ok, err = pcall(report, f)
-    if not ok and WT.debug then WT.Print("report error: " .. tostring(err)) end
+    if not ok and WT.debug then WT.Log("report error: " .. tostring(err)) end
   end)
 end

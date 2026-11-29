@@ -106,7 +106,12 @@ CreateFrame = function(_, name)
     -- Secret colors may be passed to SetTextColor; count them (the rage indicator).
     fs.SetTextColor = function(_, r) if r == SECRET then indicatorShown = indicatorShown + 1 end end
     return fs end
-  f.Show = function(self) rawset(self, "_shown", true); if rawget(self, "_text") then shown[#shown + 1] = { t = now, text = self._text } end end
+  f.Show = function(self)
+    rawset(self, "_shown", true)
+    local t = rawget(self, "_text")
+    -- Slash command replies show on the tip text too ("Warrior Tips: ..."); they are not tips.
+    if t and not t:find("^Warrior Tips: ") then shown[#shown + 1] = { t = now, text = t } end
+  end
   -- The report card window is not a tip: keep it out of the tips list.
   if name == "WarriorTipsReport" or name == "WarriorTipsCopy" then f.Show = function(self) rawset(self, "_shown", true) end end
   f.Hide = function(self) rawset(self, "_shown", false) end
@@ -212,6 +217,7 @@ for _, line in ipairs({
 }) do assert(sawChat(line), "report line missing: " .. line) end
 local errors = 0
 for _, m in ipairs(printed) do if m:find("error") and not m:find("^Warrior Tips:   ") then errors = errors + 1 end end
+for _, m in ipairs(ns.debugLog) do if m:find("error") then print("  log: " .. m); errors = errors + 1 end end
 if errors > 0 then print("FAILED: " .. errors .. " errors"); os.exit(1) end
 
 SlashCmdList.WARRIORTIPS("report show")
@@ -244,8 +250,12 @@ fire("PLAYER_REGEN_ENABLED")
 advance(3)
 print("== debug report on an 8s trash fight")
 local sawDebug = false
-for i = before + 1, #printed do print("  " .. printed[i]); if printed[i]:find("%[debug%] casts:") then sawDebug = true end end
-assert(sawDebug, "debug report missing")
+-- Nothing goes to chat on its own (chat lines from an addon taint the chat history on Forever).
+assert(#printed == before, "the addon printed to chat during or after a fight: " .. tostring(printed[before + 1]))
+for _, l in ipairs(ns.debugLog) do print("  " .. l); if l:find("%[debug%] casts:") then sawDebug = true end end
+assert(sawDebug, "debug report missing from the debug log")
+SlashCmdList.WARRIORTIPS("log")
+assert(ns.copyText:find("[debug] casts:", 1, true), "/wtips log does not show the debug log")
 
 -- Options window: opens from /wtips, every control works, slash changes repaint it.
 SlashCmdList.WARRIORTIPS("")
@@ -438,3 +448,11 @@ reportWin.OnDragStop(reportWin)
 local rp = ns.db.reportPoint
 assert(rp and rp[1] == "TOPLEFT" and rp[2] == "BOTTOMLEFT" and rp[3] == 120 and rp[4] == 640, "report position not saved")
 print("== report card position saved ok")
+
+-- The addon never writes to chat (that taints the chat history on Forever).
+assert(#printed == 0, "chat lines: " .. tostring(printed[1]))
+SlashCmdList.WARRIORTIPS("status"); advance(0.1)
+assert(ns.copyText:find("sunder: off", 1, true), "status not in the copy window: " .. ns.copyText)
+SlashCmdList.WARRIORTIPS("sound on"); advance(0.1)
+assert(#printed == 0, "a slash reply went to chat")
+print("== no chat output ok")

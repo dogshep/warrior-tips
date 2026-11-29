@@ -111,7 +111,7 @@ function WT.ShowCopyWindow(title, text)
     if not ok then copyWin = nil end
   end
   if not copyWin then
-    for line in text:gmatch("[^\n]+") do WT.Print(line) end
+    for line in text:gmatch("[^\n]+") do WT.Chat(line) end
     return
   end
   copyWin.title:SetText(title)
@@ -197,7 +197,7 @@ function WT.OnProbeFightEnd()
     results.afterCombatMeter = C_DamageMeter and check(C_DamageMeter.GetCombatSessionSourceFromType,
       Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageDone, UnitGUID("player")) or "missing"
     if not results.inCombat then
-      WT.Print("probe: combat was too short for the in-combat check. Run /wtips probe and try again.")
+      WT.ShowCopyWindow("Warrior Tips: probe", "Combat was too short for the in-combat check. Run /wtips probe and try again.")
       return
     end
     local _, kind = IsInInstance()
@@ -209,6 +209,5 @@ function WT.OnProbeFightEnd()
     WT.db.lastProbe = results
     WT.db.lastProbeText = table.concat(out, "\n")
     WT.ShowCopyWindow("Warrior Tips: probe results", table.concat(out, "\n"))
-    WT.Print("probe results are in the copy window (also saved in your SavedVariables).")
   end)
 end

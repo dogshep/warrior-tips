@@ -556,7 +556,7 @@ local function startFight()
   if ticker then ticker:Cancel() end
   ticker = C_Timer.NewTicker(TICK, function()
     local ok, err = pcall(tick)
-    if not ok and WT.debug then WT.Print("tick error: " .. tostring(err)) end
+    if not ok and WT.debug then WT.Log("tick error: " .. tostring(err)) end
   end)
 end
 
