@@ -29,6 +29,7 @@ local NAMES = {}; for k, v in pairs(IDS) do NAMES[v] = k end; NAMES[6603] = "Aut
 C_Spell = {
   GetSpellInfo = function(n) return IDS[n] and { spellID = IDS[n], name = n } end,
   GetSpellName = function(id) return NAMES[id] end,
+  GetSpellTexture = function(id) return 1000 + id end,
   GetSpellCooldown = function(id)
     local start = state.cdStart[id] or 0
     if start > 0 and now >= start + CD[id] then start = 0 end
@@ -113,6 +114,7 @@ CreateFrame = function(_, name)
   f.SetChecked = function(self, v) rawset(self, "_checked", v) end
   f.GetChecked = function(self) return rawget(self, "_checked") end
   f.Click = function(self) local h = rawget(self, "OnClick"); if h then rawset(self, "_checked", not rawget(self, "_checked")); h(self) end end
+  rawset(f, "_name", name)
   frames[#frames + 1] = f
   return f
 end
@@ -336,12 +338,21 @@ for _, l in ipairs(ns.lastReport.lines) do if l:find("No readable casts", 1, tru
 assert(noted, "hidden-cast note missing")
 print("== hidden casts card ok")
 
--- Boss debuffs: Sunder Armor stacks, Demoralizing Shout and Thunder Clap missing or about to drop.
+-- Boss debuffs: one dot each for Sunder Armor, Demoralizing Shout and Thunder Clap, all shown at once.
 SlashCmdList.WARRIORTIPS("report boss")
 UnitLevel = function(u) return u == "player" and 60 or -1 end
 UnitClassification = function() return "worldboss" end
 for _, k in ipairs({ "sunder", "demo", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " on") end
 state.targetHp = 1
+-- "S soon 2 | D down | T -": what each dot shows (- = hidden).
+local function dots()
+  local out = {}
+  for i, l in ipairs({ "S", "D", "T" }) do
+    local st, n = ns.DotState(i)
+    out[i] = l .. " " .. (st or "-") .. ((i == 1 and n and n > 0) and (" " .. n) or "")
+  end
+  return table.concat(out, " | ")
+end
 local function debuffFight(script)
   local from = #shown + 1
   inCombat = true
@@ -356,51 +367,60 @@ local function debuffFight(script)
   return table.concat(got, "\n")
 end
 local function has(text, s) return text:find(s, 1, true) ~= nil end
-advance(120)   -- clear tip throttles from earlier fights
+local function expectDots(want, why) local d = dots(); assert(d == want, why .. ": dots " .. d .. ", want " .. want) end
+advance(120)
 local got = debuffFight(function()
-  fight(1); cast("Sunder Armor"); fight(1); cast("Sunder Armor")
-  fight(14)                                            -- 2 of 5, keep stacking; Demo / TC missing
+  fight(1); expectDots("S down | D down | T down", "pull, nothing applied")
+  cast("Sunder Armor"); fight(1); cast("Sunder Armor"); fight(1)
+  expectDots("S soon 2 | D down | T down", "2 Sunders")
   cast("Demoralizing Shout"); cast("Thunder Clap")
-  for _ = 1, 3 do fight(2); cast("Sunder Armor") end
-  fight(20)                                            -- all three run out about 30s after the last cast
-  fight(15)
+  for _ = 1, 3 do fight(1); cast("Sunder Armor") end
+  fight(1); expectDots("S up 5 | D up | T up", "all up, 5 Sunders")
+  fight(25); expectDots("S soon 5 | D soon | T soon", "all about to drop")
+  fight(6); expectDots("S down | D down | T down", "all fell off")
+  fight(10)
 end)
-print("== boss debuff tips\n  " .. got:gsub("\n", "\n  "))
-for _, t in ipairs({ "Sunder Armor: 2 of 5, keep stacking", "Thunder Clap is not on the boss",
-  "drops in", "fell off the boss: recast it" }) do assert(has(got, t), "debuff tip missing: " .. t) end
+assert(not has(got, "Sunder") and not has(got, "Thunder") and not has(got, "Demoralizing"), "debuffs still shown as text:\n" .. got)
+expectDots("S - | D - | T -", "dots hide after combat")
 local upLine = false
 for _, l in ipairs(ns.lastReport.lines) do if l:find("Sunder Armor up", 1, true) then upLine = true end end
 assert(upLine, "report card has no Sunder Armor uptime line")
 for _, l in ipairs(ns.lastReport.lines) do if l:find(" up ", 1, true) then print("  card: " .. l) end end
+print("== boss debuff dots ok")
 
 if not SECRET_MODE then
-  -- Another warrior keeps 5 Sunders up: the live aura shows it, so no Sunder tip.
+  -- Another warrior keeps 5 Sunders up: the live aura shows it, so the Sunder dot is green.
   advance(120)
-  got = debuffFight(function()
-    for _ = 1, 8 do state.targetAuras["Sunder Armor"] = { expirationTime = now + 30, duration = 30, applications = 5 }; advance(5) end
+  debuffFight(function()
+    for _ = 1, 4 do state.targetAuras["Sunder Armor"] = { expirationTime = now + 30, duration = 30, applications = 5 }; advance(5) end
+    expectDots("S up 5 | D down | T down", "another warrior's Sunders")
   end)
-  assert(not has(got, "Sunder"), "Sunder tip despite another warrior's 5 stacks:\n" .. got)
   print("== another warrior's Sunders seen live ok")
 end
--- Debug mode: the debuff tips run on a normal mob too; without debug they stay quiet there.
+-- Debug mode: the dots show on a normal mob too; without debug they stay hidden there.
 UnitLevel = function() return 60 end
 UnitClassification = function() return "normal" end
 state.targetAuras = {}
-advance(120)
-got = debuffFight(function() fight(10) end)
-assert(not has(got, "Sunder"), "Sunder tip on trash without debug:\n" .. got)
+debuffFight(function() fight(5); expectDots("S - | D - | T -", "trash without debug") end)
 SlashCmdList.WARRIORTIPS("debug on")
-advance(120)
-got = debuffFight(function() fight(10) end)
-assert(has(got, "Sunder Armor the boss: 0 of 5"), "no Sunder tip on trash in debug mode:\n" .. got)
+debuffFight(function() fight(5); expectDots("S down | D down | T down", "trash in debug mode") end)
 SlashCmdList.WARRIORTIPS("debug off")
 UnitLevel = function(u) return u == "player" and 60 or -1 end
 UnitClassification = function() return "worldboss" end
-print("== debuff tips on any mob in debug mode ok")
--- Tips off: nothing about debuffs.
-for _, k in ipairs({ "sunder", "demo", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " off") end
-state.targetAuras = {}
-advance(120)
-got = debuffFight(function() advance(40) end)
-assert(not has(got, "Sunder") and not has(got, "Thunder") and not has(got, "Demoralizing"), "debuff tips while off:\n" .. got)
-print("== boss debuff tips ok")
+print("== debuff dots on any mob in debug mode ok")
+-- One tip off: only its dot hides. All off: no dots.
+SlashCmdList.WARRIORTIPS("tip demo off")
+debuffFight(function() fight(5); expectDots("S down | D - | T down", "demo off") end)
+for _, k in ipairs({ "sunder", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " off") end
+debuffFight(function() fight(5); expectDots("S - | D - | T -", "all off") end)
+print("== debuff dot settings ok")
+
+-- The report card window remembers where it was dragged.
+local reportWin
+for _, f in ipairs(frames) do if rawget(f, "_name") == "WarriorTipsReport" then reportWin = f end end
+assert(reportWin and rawget(reportWin, "OnDragStop"), "report window has no drag handler")
+reportWin.GetPoint = function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 120, 640 end
+reportWin.OnDragStop(reportWin)
+local rp = ns.db.reportPoint
+assert(rp and rp[1] == "TOPLEFT" and rp[2] == "BOTTOMLEFT" and rp[3] == 120 and rp[4] == 640, "report position not saved")
+print("== report card position saved ok")

@@ -70,13 +70,19 @@ local RW, RPAD = 440, 16
 local function buildWindow()
   win = CreateFrame("Frame", "WarriorTipsReport", UIParent, "BackdropTemplate")
   win:SetSize(RW, 120)
-  win:SetPoint("CENTER", 0, 120)
+  -- Reopens where it was last dragged to.
+  local p = WT.db and WT.db.reportPoint
+  if p then win:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else win:SetPoint("CENTER", 0, 120) end
   win:SetFrameStrata("DIALOG")
   win:SetMovable(true)
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  win:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local a, _, b, x, y = self:GetPoint()
+    if a and WT.db then WT.db.reportPoint = { a, b, x, y } end
+  end)
   win:SetClampedToScreen(true)
   if win.SetBackdrop then
     win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })

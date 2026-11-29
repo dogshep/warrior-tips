@@ -232,12 +232,120 @@ local DEBUFFS = {
 }
 WT.DEBUFFS = DEBUFFS
 local DEBUFF_BY_NAME = {}
-for _, d in ipairs(DEBUFFS) do
-  DEBUFF_BY_NAME[d.name] = d
-  -- Tip ids and fixed messages, built once (the tick runs 4 times a second).
-  d.idSoon, d.idDown, d.idMissing, d.idStacks = d.key .. "Soon", d.key .. "Down", d.key .. "Missing", d.key .. "Stacks"
-  d.msgDown = d.name .. " fell off the boss: recast it"
-  d.msgMissing = d.maxStacks and ("Sunder Armor the boss: 0 of %d"):format(d.maxStacks) or (d.name .. " is not on the boss")
+for _, d in ipairs(DEBUFFS) do DEBUFF_BY_NAME[d.name] = d end
+
+---------------------------------------------------------------------------
+-- Debuff dots: one round spell icon per debuff whose tip is on, all shown at
+-- once under the tips while a tracked target is targeted in combat.
+-- Ring color: green = up, yellow = about to drop (or Sunder under 5 stacks),
+-- red = missing (the icon also goes grey). Sunder shows its stack count.
+-- The UI is only touched when a dot's state changes, not every tick.
+---------------------------------------------------------------------------
+local DOT_COLORS = { up = { 0.2, 0.9, 0.2 }, soon = { 1, 0.8, 0.1 }, down = { 1, 0.2, 0.2 } }
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local dotHolder, dotSize = nil, 28
+local dots = {}            -- one per DEBUFFS entry: frame parts plus the state last drawn
+local dotPreviewUntil = 0
+
+local function roundOff(tex, parent)
+  if not parent.CreateMaskTexture then return end
+  local ok, mask = pcall(parent.CreateMaskTexture, parent)
+  if not ok or not mask then return end
+  pcall(mask.SetTexture, mask, CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetAllPoints(tex)
+  pcall(tex.AddMaskTexture, tex, mask)
+end
+
+local function buildDots()
+  if dotHolder then return end
+  dotHolder = CreateFrame("Frame", "WarriorTipsDebuffDots", UIParent)
+  local below = _G.WarriorTipsRageFrame or _G.WarriorTipsFrame
+  dotHolder:SetPoint("TOP", below, "BOTTOM", 0, -4)
+  dotHolder:SetSize(3 * dotSize + 16, dotSize)
+  for i in ipairs(DEBUFFS) do
+    local b = CreateFrame("Frame", nil, dotHolder)
+    local ring = b:CreateTexture(nil, "BACKGROUND")
+    ring:SetAllPoints()
+    ring:SetColorTexture(1, 1, 1, 1)
+    roundOff(ring, b)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 3, -3)
+    icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    roundOff(icon, b)
+    local count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    count:SetPoint("BOTTOMRIGHT", 2, -2)
+    b:Hide()
+    dots[i] = { frame = b, ring = ring, icon = icon, count = count, state = nil, stacks = nil, iconId = nil }
+  end
+end
+
+-- Lay out the visible dots side by side, centered.
+local function layoutDots()
+  local n = 0
+  for _, dot in ipairs(dots) do if dot.state then n = n + 1 end end
+  local x = -(n * dotSize + (n - 1) * 8) / 2
+  for _, dot in ipairs(dots) do
+    if dot.state then
+      dot.frame:ClearAllPoints()
+      dot.frame:SetPoint("LEFT", dotHolder, "CENTER", x, 0)
+      x = x + dotSize + 8
+    end
+  end
+end
+
+-- state: nil (hidden), "up", "soon" or "down". stacks: shown on Sunder.
+local function setDot(i, state, stacks)
+  local dot = dots[i]
+  if not dot then return end
+  if dot.state == state and dot.stacks == stacks then return end
+  local relayout = (dot.state == nil) ~= (state == nil)
+  dot.state, dot.stacks = state, stacks
+  if not state then
+    dot.frame:Hide()
+  else
+    local id = WT.spells[DEBUFFS[i].name]
+    if id and dot.iconId ~= id then
+      local tex = WT.Read(C_Spell.GetSpellTexture, id)
+      if tex then dot.icon:SetTexture(tex); dot.iconId = id end
+    end
+    local c = DOT_COLORS[state]
+    dot.ring:SetColorTexture(c[1], c[2], c[3], 1)
+    pcall(dot.icon.SetDesaturated, dot.icon, state == "down")
+    dot.count:SetText(DEBUFFS[i].maxStacks and stacks and stacks > 0 and tostring(stacks) or "")
+    dot.frame:Show()
+  end
+  if relayout then layoutDots() end
+end
+
+local function hideDots()
+  if GetTime() < dotPreviewUntil then return end
+  for i = 1, #dots do setDot(i, nil) end
+end
+
+function WT.StyleDots(size)
+  buildDots()
+  dotSize = math.floor(size * 1.5 + 0.5)
+  dotHolder:SetSize(3 * dotSize + 16, dotSize)
+  for _, dot in ipairs(dots) do dot.frame:SetSize(dotSize, dotSize) end
+  layoutDots()
+end
+
+-- Show the dots whose tip is on for a few seconds (Test tip, style changes), one in each color.
+local PREVIEW = { { "soon", 3 }, { "up" }, { "down" } }
+function WT.PreviewDots(sec)
+  buildDots()
+  local tips = WT.db and WT.db.tips or {}
+  for i, d in ipairs(DEBUFFS) do
+    if tips[d.key] then setDot(i, PREVIEW[i][1], PREVIEW[i][2]) else setDot(i, nil) end
+  end
+  dotPreviewUntil = GetTime() + sec
+  C_Timer.After(sec, function() if not WT.fight then hideDots() end end)
+end
+
+-- For tests and debugging: what dot i shows now.
+function WT.DotState(i)
+  local dot = dots[i]
+  if dot then return dot.state, dot.stacks end
 end
 
 -- Thunder Clap lasts 10s at rank 1 and 4s more per rank (ranks at 6, 18, 28, 38, 48, 58).
@@ -294,7 +402,7 @@ local function noteDebuffCast(d, f, now)
 end
 
 local function debuffTick(f, now)
-  if not (f.boss or WT.debug) or not debuffTarget() then return end
+  if not (f.boss or WT.debug) or not debuffTarget() then hideDots(); return end
   local guid = bossKey()
   local live = aurasReadable()
   local tips = WT.db.tips
@@ -314,16 +422,16 @@ local function debuffTick(f, now)
         left, stacks = 0, 0
       end
       if left > 0 then st.up = st.up + TICK; st.everUp = true end
-      if tips[d.key] and now - f.start > 3 then
-        if left == 0 then
-          if st.everUp then WT.Tip(d.key, d.msgDown, 30, d.idDown)
-          elseif now - f.start > 6 then WT.Tip(d.key, d.msgMissing, 45, d.idMissing) end
-        elseif left <= d.warn then
-          WT.Tip(d.key, ("%s drops in %ds"):format(d.name, math.ceil(left)), 20, d.idSoon)
-        elseif d.maxStacks and stacks < d.maxStacks and now - (st.lastCast or 0) > 3 then
-          WT.Tip(d.key, ("Sunder Armor: %d of %d, keep stacking"):format(stacks, d.maxStacks), 15, d.idStacks)
-        end
+      if WT.isWarrior and WT.db.enabled and tips[d.key] then
+        local state = "up"
+        if left == 0 then state = "down"
+        elseif left <= d.warn or (d.maxStacks and stacks < d.maxStacks) then state = "soon" end
+        setDot(i, state, stacks)
+      else
+        setDot(i, nil)
       end
+    else
+      setDot(i, nil)
     end
   end
 end
@@ -444,6 +552,8 @@ local function endFight()
   if ticker then ticker:Cancel(); ticker = nil end
   hideRage()
   hideMelee()
+  dotPreviewUntil = 0
+  hideDots()
   local f = WT.fight
   WT.fight = nil
   if f then

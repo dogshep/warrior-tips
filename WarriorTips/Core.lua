@@ -28,11 +28,12 @@ local DEFAULTS = {
     shout = true,        -- Battle Shout missing or about to drop
     reactive = false,    -- Overpower / Revenge usable
     melee = false,       -- red "Get in melee" line while in combat out of melee range (opt in)
-    sunder = false,      -- Sunder Armor missing, under 5 stacks or about to drop on a boss (opt in)
-    demo = false,        -- Demoralizing Shout missing or about to drop on a boss (opt in)
-    thunder = false,     -- Thunder Clap missing or about to drop on a boss (opt in)
+    sunder = false,      -- Sunder Armor dot on a boss: stacks, about to drop, missing (opt in)
+    demo = false,        -- Demoralizing Shout dot on a boss (opt in)
+    thunder = false,     -- Thunder Clap dot on a boss (opt in)
   },
   point = nil,           -- saved position of the tip text
+  reportPoint = nil,     -- saved position of the report card window
   fontSize = 18,         -- tip text size; the rage line is a bit smaller
   color = { 1, 0.82, 0.3 },      -- tip text color
   rageColor = { 1, 0.82, 0.3 },  -- rage capped line color
@@ -233,6 +234,7 @@ function WT.ApplyStyle()
   frame:SetSize(math.max(420, size * 30), size * 2 + 4)
   if WT.StyleRage then WT.StyleRage(FONT, math.floor(size * 0.8 + 0.5)) end
   if WT.StyleMelee then WT.StyleMelee(FONT, size) end
+  if WT.StyleDots then WT.StyleDots(size) end
 end
 
 -- Named colors for /wtips color, or a hex code like ff8800.
@@ -308,6 +310,7 @@ end
 function WT.ShowSample()
   WT.Show("Execute phase: Execute is your main button now")
   if WT.PreviewRage then WT.PreviewRage(4) end
+  if WT.PreviewDots then WT.PreviewDots(4) end
 end
 
 local function placeFrame()
