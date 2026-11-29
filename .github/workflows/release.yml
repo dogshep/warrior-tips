@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.6.1 to build the addon zip. It is attached to a GitHub release, and uploaded to CurseForge
+# Push a tag like v0.6.1 (or v0.7.0-beta1 for a beta) to build the addon zip. It is attached to a GitHub release, and uploaded to CurseForge
 # (project 1835826, set by `## X-Curse-Project-ID` in the tocs) when the CF_API_KEY repo secret is set.
 on:
   push:
@@ -21,10 +21,16 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
       - name: Addon test
         run: lua5.1 tests/run.lua && lua5.1 tests/run.lua secret
+      # vX.Y.Z uploads as a Release, vX.Y.Z-betaN as a Beta, vX.Y.Z-alphaN as an Alpha (the packager reads the tag).
+      # Any other suffix is refused so a typo can't publish a Release by accident.
       - name: Check the tag matches the toc version
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          grep -q "^## Version: $v\$" WarriorTips/WarriorTips.toc || { echo "toc Version is not $v"; exit 1; }
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-(alpha|beta)[0-9]*)?$ ]] || { echo "Tag $tag is not vX.Y.Z, vX.Y.Z-betaN or vX.Y.Z-alphaN"; exit 1; }
+          v="${BASH_REMATCH[1]}"
+          for toc in WarriorTips/*.toc; do
+            grep -q "^## Version: $v\$" "$toc" || { echo "$toc Version is not $v"; exit 1; }
+          done
       - name: Package and publish
         uses: BigWigsMods/packager@v2
         env:
