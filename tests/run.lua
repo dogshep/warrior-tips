@@ -382,6 +382,21 @@ if not SECRET_MODE then
   assert(not has(got, "Sunder"), "Sunder tip despite another warrior's 5 stacks:\n" .. got)
   print("== another warrior's Sunders seen live ok")
 end
+-- Debug mode: the debuff tips run on a normal mob too; without debug they stay quiet there.
+UnitLevel = function() return 60 end
+UnitClassification = function() return "normal" end
+state.targetAuras = {}
+advance(120)
+got = debuffFight(function() fight(10) end)
+assert(not has(got, "Sunder"), "Sunder tip on trash without debug:\n" .. got)
+SlashCmdList.WARRIORTIPS("debug on")
+advance(120)
+got = debuffFight(function() fight(10) end)
+assert(has(got, "Sunder Armor the boss: 0 of 5"), "no Sunder tip on trash in debug mode:\n" .. got)
+SlashCmdList.WARRIORTIPS("debug off")
+UnitLevel = function(u) return u == "player" and 60 or -1 end
+UnitClassification = function() return "worldboss" end
+print("== debuff tips on any mob in debug mode ok")
 -- Tips off: nothing about debuffs.
 for _, k in ipairs({ "sunder", "demo", "thunder" }) do SlashCmdList.WARRIORTIPS("tip " .. k .. " off") end
 state.targetAuras = {}

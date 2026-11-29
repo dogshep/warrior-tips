@@ -403,7 +403,7 @@ local function help()
   WT.Print("    colors: gold, white, red, orange, yellow, green, cyan, blue, purple, pink, or e.g. ff8800")
   WT.Print("  /wtips sound on|off, /wtips unlock | lock, /wtips test")
   WT.Print("  /wtips probe  - check what Forever lets addons read in your next fight; /wtips probe show reopens the last results")
-  WT.Print("  /wtips debug on|off  - full report card after every fight, for testing")
+  WT.Print("  /wtips debug on|off  - full report card after every fight and debuff tips on any mob, for testing")
   WT.Print("  /wtips status, /wtips help")
 end
 

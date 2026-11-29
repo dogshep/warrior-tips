@@ -275,9 +275,15 @@ local function bossKey()
   return WT.Read(UnitGUID, "target") or "boss"
 end
 
--- Our own cast of a tracked debuff on a boss target.
+-- Debuffs are tracked on boss targets; in debug mode on any attackable target, for testing on trash or dummies.
+local function debuffTarget()
+  if WT.TargetIsBoss() then return true end
+  return WT.debug and UnitExists("target") and WT.Read(UnitCanAttack, "player", "target") and true or false
+end
+
+-- Our own cast of a tracked debuff on a tracked target.
 local function noteDebuffCast(d, f, now)
-  if not WT.TargetIsBoss() then return end
+  if not debuffTarget() then return end
   local st = f.debuffs[d.name]
   local guid = bossKey()
   if st.guid ~= guid then st.guid, st.stacks, st.expires = guid, 0, 0 end
@@ -288,7 +294,7 @@ local function noteDebuffCast(d, f, now)
 end
 
 local function debuffTick(f, now)
-  if not f.boss or not WT.TargetIsBoss() then return end
+  if not (f.boss or WT.debug) or not debuffTarget() then return end
   local guid = bossKey()
   local live = aurasReadable()
   local tips = WT.db.tips

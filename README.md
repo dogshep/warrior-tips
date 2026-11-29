@@ -28,7 +28,7 @@ What Forever lets addons read in combat (probe run on 2026-11-27): spell usabili
 | "Demoralizing Shout is not on the boss" / "drops in 3s" / "fell off the boss" | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
 | "Thunder Clap is not on the boss" / "drops in 3s" / "fell off the boss" | `thunder` (off) | Your own Thunder Clap casts with a boss targeted (30s at level 58+, shorter at lower ranks) |
 
-The three boss debuff tips only run while you have a boss targeted, and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs.
+The three boss debuff tips only run while you have a boss targeted (any attackable target in debug mode, for testing on trash or a dummy), and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs.
 
 A tip whose data is hidden stays quiet; nothing errors. There are at least 4 seconds between any two tips and each tip has its own repeat cooldown.
 
@@ -58,7 +58,8 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips test                show a sample tip
 /wtips probe               check what Forever lets addons read in combat
 /wtips debug on|off        testing: full report card after every fight, even short
-                           trash, with every number the addon saw, plus Lua errors
+                           trash, with every number the addon saw, plus Lua errors;
+                           the Sunder / Demo Shout / Thunder Clap tips run on any mob
 /wtips status
 ```
 

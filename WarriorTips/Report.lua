@@ -225,7 +225,7 @@ local function report(f)
   end
 
   -- Boss debuffs: uptime while you had the boss targeted, for the ones whose tip is on.
-  if f.boss and f.debuffs and f.debuffTicks * WT.TICK > 20 and not mostlyIdle then
+  if (f.boss or WT.debug) and f.debuffs and f.debuffTicks * WT.TICK > 20 and not mostlyIdle then
     local seen = f.debuffTicks * WT.TICK
     for _, d in ipairs(WT.DEBUFFS) do
       local st = f.debuffs[d.name]
