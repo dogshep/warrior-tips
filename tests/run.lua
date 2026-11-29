@@ -396,6 +396,20 @@ if not SECRET_MODE then
     expectDots("S up 5 | D down | T down", "another warrior's Sunders")
   end)
   print("== another warrior's Sunders seen live ok")
+  -- A rogue's Expose Armor covers Sunder; a druid's Demoralizing Roar covers Demo Shout.
+  state.targetAuras = {}
+  debuffFight(function()
+    for _ = 1, 4 do
+      state.targetAuras["Expose Armor"] = { expirationTime = now + 30, duration = 30, applications = 0 }
+      state.targetAuras["Demoralizing Roar"] = { expirationTime = now + 30, duration = 30, applications = 0 }
+      fight(6)
+    end
+    expectDots("S up 5 | D up | T down", "Expose Armor and Demoralizing Roar")
+  end)
+  local covered = false
+  for _, l in ipairs(ns.lastReport.lines) do if l:find("(Expose Armor counted)", 1, true) then covered = true end end
+  assert(covered, "report card does not say Expose Armor counted")
+  print("== Expose Armor / Demoralizing Roar count ok")
 end
 -- Debug mode: the dots show on a normal mob too; without debug they stay hidden there.
 UnitLevel = function() return 60 end

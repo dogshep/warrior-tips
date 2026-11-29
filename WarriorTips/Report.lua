@@ -237,7 +237,7 @@ local function report(f)
       local st = f.debuffs[d.name]
       if WT.db.tips[d.key] and WT.Knows(d.name) and st then
         local pct = math.floor(st.up / seen * 100 + 0.5)
-        local how = st.live and "" or " (from your own casts)"
+        local how = not st.live and " (from your own casts)" or st.covered and (" (" .. d.alt .. " counted)") or ""
         table.insert(lines, ("%s up %d%% of the time you had the boss targeted%s."):format(d.name, pct, how))
         if pct < 70 and not countsUnreliable then
           table.insert(advice, ("%s was up only %d%% of the fight. %s"):format(d.name, pct,

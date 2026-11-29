@@ -226,8 +226,9 @@ end
 -- aura is used instead, which also sees other players' debuffs.
 ---------------------------------------------------------------------------
 local DEBUFFS = {
-  { name = "Sunder Armor", key = "sunder", dur = 30, maxStacks = 5, warn = 5 },
-  { name = "Demoralizing Shout", key = "demo", dur = 30, warn = 3 },
+  -- alt: another class's debuff that does not stack with ours and is as strong; when it is up, ours is covered.
+  { name = "Sunder Armor", key = "sunder", dur = 30, maxStacks = 5, warn = 5, alt = "Expose Armor" },
+  { name = "Demoralizing Shout", key = "demo", dur = 30, warn = 3, alt = "Demoralizing Roar" },
   { name = "Thunder Clap", key = "thunder", dur = 30, warn = 3 },
 }
 WT.DEBUFFS = DEBUFFS
@@ -367,15 +368,25 @@ local function aurasReadable()
   return WT.Read(C_Secrets.ShouldAurasBeSecret) == false
 end
 
--- Live read of a debuff on the target from anyone: seconds left, stacks, duration. nil if hidden.
-local function liveDebuff(d)
-  local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", d.name, "HARMFUL")
+-- Live read of a debuff on the target from anyone: seconds left (0 if missing), stacks, duration. nil if hidden.
+local function readAura(name)
+  local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", name, "HARMFUL")
   if not ok or WT.IsSecret(aura) then return nil end
   if aura == nil then return 0, 0 end
   local exp, n, dur = aura.expirationTime, aura.applications, aura.duration
   if WT.IsSecret(exp) or WT.IsSecret(n) or not exp then return nil end
   if WT.IsSecret(dur) then dur = nil end
   return math.max(0, exp - GetTime()), math.max(n or 1, 1), dur
+end
+
+-- Our debuff, or the one that covers it (Expose Armor for Sunder, Demoralizing Roar for Demo Shout).
+-- Returns seconds left, stacks, duration (ours only) and true when the other one covers it. nil if hidden.
+local function liveDebuff(d)
+  local left, n, dur = readAura(d.name)
+  if left == nil or left > 0 or not d.alt then return left, n, dur end
+  local altLeft = readAura(d.alt)
+  if altLeft and altLeft > 0 then return altLeft, d.maxStacks or 1, nil, true end
+  return 0, 0
 end
 
 -- The boss we track debuffs on: its GUID, or "boss" when the GUID is hidden.
@@ -411,8 +422,9 @@ local function debuffTick(f, now)
     local d = DEBUFFS[i]
     if WT.Knows(d.name) then
       local st = f.debuffs[d.name]
-      local left, stacks, dur
-      if live then left, stacks, dur = liveDebuff(d) end
+      local left, stacks, dur, covered
+      if live then left, stacks, dur, covered = liveDebuff(d) end
+      if covered then st.covered = true end
       if left ~= nil then
         st.live = true
         if dur and dur > 0 then st.liveDur = dur end

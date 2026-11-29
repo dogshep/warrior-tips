@@ -147,8 +147,27 @@ function WT.ShowLastProbe()
   end
 end
 
+-- Other group members' casts: if their spell ids are readable, a rogue's Expose Armor or a
+-- druid's Demoralizing Roar could be tracked from their casts. Watched only while the probe is armed
+-- (unregistered afterwards: in a raid this event fires for every member's every cast).
+local groupFrame
+local function watchGroupCasts(on)
+  if not groupFrame then
+    groupFrame = CreateFrame("Frame")
+    groupFrame:SetScript("OnEvent", function(_, _, unit, _, spellID)
+      if not results or WT.IsSecret(unit) or type(unit) ~= "string" or not UnitAffectingCombat("player") then return end
+      if unit:find("^party") or unit:find("^raid") then
+        results.groupCastSpellId = WT.IsSecret(spellID) and "secret" or "readable"
+      end
+    end)
+  end
+  if on then pcall(groupFrame.RegisterEvent, groupFrame, "UNIT_SPELLCAST_SUCCEEDED")
+  else pcall(groupFrame.UnregisterEvent, groupFrame, "UNIT_SPELLCAST_SUCCEEDED") end
+end
+
 function WT.ArmProbe()
   armed = true
+  watchGroupCasts(true)
   results = { build = select(4, GetBuildInfo()), version = WT.version, outOfCombat = sample() }
   WT.Print(("probe armed (interface %s). Attack something for at least 5 seconds; results print when combat ends.")
     :format(tostring(results.build)))
@@ -173,6 +192,7 @@ end)
 function WT.OnProbeFightEnd()
   if not armed or not results then return end
   armed = false
+  watchGroupCasts(false)
   C_Timer.After(1.5, function()
     results.afterCombatMeter = C_DamageMeter and check(C_DamageMeter.GetCombatSessionSourceFromType,
       Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageDone, UnitGUID("player")) or "missing"
@@ -184,6 +204,7 @@ function WT.OnProbeFightEnd()
     local out = { ("Warrior Tips v%s, interface %s, instance: %s"):format(tostring(WT.version), tostring(results.build), tostring(kind)) }
     for _, l in ipairs(sampleText("probe results, in combat:", results.inCombat)) do out[#out + 1] = l end
     out[#out + 1] = "  Own cast events (spell id): " .. (results.castEventSpellId or "no casts seen")
+    out[#out + 1] = "  Group member cast events (spell id): " .. (results.groupCastSpellId or "none seen (not in a group, or nobody cast)")
     out[#out + 1] = "  Damage meter after combat: " .. results.afterCombatMeter
     WT.db.lastProbe = results
     WT.db.lastProbeText = table.concat(out, "\n")
