@@ -35,6 +35,10 @@ local function sample()
   s["Death Wish cooldown"] = id["Death Wish"] and check(C_Spell.GetSpellCooldown, id["Death Wish"]) or "spell not known"
   s["Bloodthirst cooldown"] = id["Bloodthirst"] and check(C_Spell.GetSpellCooldown, id["Bloodthirst"]) or "spell not known"
   s["Battle Shout aura"] = id["Battle Shout"] and check(C_UnitAuras.GetPlayerAuraBySpellID, id["Battle Shout"]) or "spell not known"
+  -- Target debuffs from anyone: if readable, the Sunder / Demo Shout / Thunder Clap tips see other warriors too.
+  s["Target debuff (Sunder Armor)"] = not UnitExists("target") and "no target"
+    or not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) and "missing"
+    or check(C_UnitAuras.GetAuraDataBySpellName, "target", "Sunder Armor", "HARMFUL")
   s["Damage meter (current)"] = C_DamageMeter and check(C_DamageMeter.GetCombatSessionSourceFromType,
     Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageDone, UnitGUID("player")) or "missing"
   if C_Secrets then

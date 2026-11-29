@@ -116,6 +116,9 @@ local TIPS = {
   { "shout", "Battle Shout", "About to drop, or down." },
   { "reactive", "Overpower / Revenge", "When they light up." },
   { "melee", "Get in melee", "A red line above the tips while you are in combat and out of melee range of your target." },
+  { "sunder", "Sunder Armor", "On a boss: missing, under 5 stacks, or about to drop. Counts your own Sunders." },
+  { "demo", "Demoralizing Shout", "On a boss: missing or about to drop. Counts your own shouts." },
+  { "thunder", "Thunder Clap", "On a boss: missing or about to drop. Counts your own Thunder Claps." },
 }
 
 local function build()
@@ -148,7 +151,7 @@ local function build()
   y = header(win, "General", y)
   y = checkbox(win, "Show live tips", nil, PAD, y, function() return db.enabled end, function(v) db.enabled = v end)
   y = checkbox(win, "Play a sound with each tip", nil, PAD, y, function() return db.sound end, function(v) db.sound = v end)
-  y = checkbox(win, "Debug mode", "Full report card after every fight, even short trash, plus Lua errors.", PAD, y,
+  y = checkbox(win, "Debug mode", "Full report card after every fight, even short trash, plus Lua errors. Debuff tips run on any mob.", PAD, y,
     function() return WT.debug end, function(v) WT.debug = v; db.debug = v end)
 
   label(win, "Report card after:", "GameFontHighlight", PAD, y - 2)

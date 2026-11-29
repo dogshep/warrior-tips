@@ -224,6 +224,23 @@ local function report(f)
     table.insert(advice, ("Battle Shout was down for about %ds. Refresh it before it drops."):format(math.floor(f.shoutMissing)))
   end
 
+  -- Boss debuffs: uptime while you had the boss targeted, for the ones whose tip is on.
+  if (f.boss or WT.debug) and f.debuffs and f.debuffTicks * WT.TICK > 20 and not mostlyIdle then
+    local seen = f.debuffTicks * WT.TICK
+    for _, d in ipairs(WT.DEBUFFS) do
+      local st = f.debuffs[d.name]
+      if WT.db.tips[d.key] and WT.Knows(d.name) and st then
+        local pct = math.floor(st.up / seen * 100 + 0.5)
+        local how = st.live and "" or " (from your own casts)"
+        table.insert(lines, ("%s up %d%% of the time you had the boss targeted%s."):format(d.name, pct, how))
+        if pct < 70 and not countsUnreliable then
+          table.insert(advice, ("%s was up only %d%% of the fight. %s"):format(d.name, pct,
+            d.maxStacks and "Get 5 stacks early and refresh it before the 30s run out." or "Recast it before it drops."))
+        end
+      end
+    end
+  end
+
   if idleSec > 0 and not mostlyIdle and idleSec / dur > 0.1 then
     table.insert(advice, ("You went about %ds without casting anything (longest %ds, at %s). If you were not moving, keep a button pressed."):format(
       math.floor(idleSec + 0.5), math.floor(longest + 0.5), fmtTime(longestAt)))
@@ -293,6 +310,18 @@ function debugReport(f, meter)
       :format(WT.TICK, m.inRange, m.out, m.unreadable, m.noTarget, m.noSpell, f.meleeOut or 0, WT.db.tips.melee and "on" or "off", select(2, WT.MeleeSpell()) or "nothing"))
   end
   P(("Battle Shout: %s, down about %ds"):format(f.shoutSource or "not tracked", math.floor(f.shoutMissing)))
+  if f.debuffs then
+    local parts = {}
+    for _, d in ipairs(WT.DEBUFFS) do
+      local st = f.debuffs[d.name]
+      if st and WT.Knows(d.name) then
+        parts[#parts + 1] = ("%s up %.0fs%s, tip %s"):format(d.name, st.up, st.live and " (live aura)" or " (own casts)",
+          WT.db.tips[d.key] and "on" or "off")
+      end
+    end
+    P(("boss debuffs over %.0fs with the boss targeted: %s"):format(f.debuffTicks * WT.TICK,
+      #parts > 0 and table.concat(parts, ", ") or "none known"))
+  end
 end
 
 function WT.OnFightEnd(f)
