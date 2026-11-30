@@ -261,6 +261,9 @@ WT.OP_DOT = OP_DOT
 -- The UI is only touched when a dot's state changes, not every tick.
 ---------------------------------------------------------------------------
 local DOT_COLORS = { up = { 0.2, 0.9, 0.2 }, soon = { 1, 0.8, 0.1 }, down = { 1, 0.2, 0.2 } }
+-- The Overpower dot is a call to act, so it stands out: bigger, a bright gold ring, and a pulsing halo.
+local OP_COLORS = { up = { 1, 0.85, 0.2 }, soon = { 1, 0.45, 0.1 } }
+local OP_SCALE, HALO_SCALE = 1.35, 1.6
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local dotHolder, dotSize, dotGap = nil, 27, 8
 local dots = {}            -- one per DOT_SPELL entry: frame parts plus the state last drawn
@@ -293,21 +296,36 @@ local function buildDots()
     roundOff(icon, b)
     local count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
     count:SetPoint("BOTTOMRIGHT", 2, -2)
+    local halo
+    if i == OP_DOT then
+      halo = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+      halo:SetPoint("CENTER")
+      halo:SetColorTexture(1, 0.85, 0.2, 1)
+      pcall(halo.SetBlendMode, halo, "ADD")
+      roundOff(halo, b)
+      -- Pulse about twice a second while shown; OnUpdate only runs while the dot is visible.
+      b:SetScript("OnUpdate", function()
+        local t = GetTime() * 4
+        pcall(halo.SetAlpha, halo, 0.35 + 0.35 * math.sin(t))
+      end)
+    end
     b:Hide()
-    dots[i] = { frame = b, ring = ring, icon = icon, count = count, state = nil, stacks = nil, iconId = nil }
+    dots[i] = { frame = b, ring = ring, icon = icon, count = count, halo = halo, state = nil, stacks = nil, iconId = nil }
   end
 end
 
 -- Lay out the visible dots side by side, centered.
+local function dotPx(i) return i == OP_DOT and math.floor(dotSize * OP_SCALE + 0.5) or dotSize end
+
 local function layoutDots()
-  local n = 0
-  for _, dot in ipairs(dots) do if dot.state then n = n + 1 end end
-  local x = -(n * dotSize + (n - 1) * dotGap) / 2
-  for _, dot in ipairs(dots) do
+  local w, n = 0, 0
+  for i, dot in ipairs(dots) do if dot.state then w = w + dotPx(i); n = n + 1 end end
+  local x = -(w + math.max(0, n - 1) * dotGap) / 2
+  for i, dot in ipairs(dots) do
     if dot.state then
       dot.frame:ClearAllPoints()
       dot.frame:SetPoint("LEFT", dotHolder, "CENTER", x, 0)
-      x = x + dotSize + dotGap
+      x = x + dotPx(i) + dotGap
     end
   end
 end
@@ -327,7 +345,7 @@ local function setDot(i, state, stacks)
       local tex = WT.Read(C_Spell.GetSpellTexture, id)
       if tex then dot.icon:SetTexture(tex); dot.iconId = id end
     end
-    local c = DOT_COLORS[state]
+    local c = (i == OP_DOT and OP_COLORS[state]) or DOT_COLORS[state]
     dot.ring:SetColorTexture(c[1], c[2], c[3], 1)
     pcall(dot.icon.SetDesaturated, dot.icon, state == "down")
     local counted = i == OP_DOT or DEBUFFS[i].maxStacks
@@ -354,13 +372,16 @@ function WT.StyleDots(px, font)
   dotSize = px
   dotGap = math.max(4, math.floor(px * 0.3 + 0.5))
   local ring = math.max(2, math.floor(px / 9 + 0.5))
-  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap), dotSize)
-  for _, dot in ipairs(dots) do
-    dot.frame:SetSize(dotSize, dotSize)
+  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap) + dotPx(OP_DOT), dotPx(OP_DOT))
+  for i, dot in ipairs(dots) do
+    local d = dotPx(i)
+    local r = i == OP_DOT and math.floor(ring * 1.5 + 0.5) or ring
+    dot.frame:SetSize(d, d)
     dot.icon:ClearAllPoints()
-    dot.icon:SetPoint("TOPLEFT", ring, -ring)
-    dot.icon:SetPoint("BOTTOMRIGHT", -ring, ring)
-    if font then pcall(dot.count.SetFont, dot.count, font, math.max(10, math.floor(px * 0.45 + 0.5)), "OUTLINE") end
+    dot.icon:SetPoint("TOPLEFT", r, -r)
+    dot.icon:SetPoint("BOTTOMRIGHT", -r, r)
+    if dot.halo then local h = math.floor(d * HALO_SCALE + 0.5); dot.halo:SetSize(h, h) end
+    if font then pcall(dot.count.SetFont, dot.count, font, math.max(10, math.floor(d * 0.45 + 0.5)), "OUTLINE") end
   end
   layoutDots()
 end

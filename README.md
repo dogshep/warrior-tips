@@ -23,7 +23,7 @@ What Forever lets addons read in combat (probe run on 2026-11-27): spell usabili
 | "Rage capped: Heroic Strike" line under the tips while rage is at the cap | `rage` (on) | Rage is secret, so the game colors this line from your rage through a color curve: it is invisible below the cap and gold at or above it. Display only, so it is not counted in the report |
 | "Battle Shout drops in 5s" / "Battle Shout is down" | `shout` (on) | The buff's time left before the pull, plus your own Battle Shout casts |
 | "Overpower!" / "Revenge!" when they light up | `reactive` (off) | Spell usability |
-| Overpower dot, in any stance: green with the seconds left for 5s after your target dodges, yellow in the last 1.5s | `overpower` (off) | The target's dodge events (the game's own usable check says no outside Battle Stance). In Battle Stance the usable check wins when readable |
+| Overpower dot, in any stance: a bigger gold dot with a pulsing halo and the seconds left, for 5s after your target dodges (orange in the last 1.5s) | `overpower` (off) | The target's dodge events (the game's own usable check says no outside Battle Stance). In Battle Stance the usable check wins when readable |
 | Red "Get in melee" above the tips while in combat out of melee range | `melee` (off) | Melee ability range check |
 | Sunder Armor dot with the stack count: yellow under 5 stacks or in the last 5s, red when missing, hidden at 5 stacks | `sunder` (off) | Your own Sunder casts on the boss target: each adds a stack and restarts the 30s timer |
 | Demoralizing Shout dot: yellow in the last 3s, red missing, hidden while up | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
