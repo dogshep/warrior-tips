@@ -105,7 +105,7 @@ local function buildCopyWindow()
   copyWin:Hide()
 end
 
--- Open the window with `text` selected. Falls back to chat if it cannot be built.
+-- Open the window with `text` selected. Falls back to the message panel if it cannot be built.
 function WT.ShowCopyWindow(title, text)
   WT.copyText = text
   if not copyWin then
