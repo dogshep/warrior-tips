@@ -315,6 +315,10 @@ function debugReport(f, meter)
     P(("melee range checks (%.2fs each): in range %d, out of range %d, unreadable %d, no attackable target %d, no melee spell %d; line shown for %.1fs, option %s, checked with %s")
       :format(WT.TICK, m.inRange, m.out, m.unreadable, m.noTarget, m.noSpell, f.meleeOut or 0, WT.db.tips.melee and "on" or "off", select(2, WT.MeleeSpell()) or "nothing"))
   end
+  if WT.Knows("Overpower") then
+    P(("Overpower: tip %s, target dodges seen %d (events %s), dot shown about %.1fs"):format(WT.db.tips.overpower and "on" or "off",
+      f.opWindows or 0, WT.dodgeSeen or "none", f.opShown or 0))
+  end
   P(("Battle Shout: %s, down about %ds"):format(f.shoutSource or "not tracked", math.floor(f.shoutMissing)))
   if f.debuffs then
     local parts = {}

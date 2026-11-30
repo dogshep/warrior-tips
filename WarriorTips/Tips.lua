@@ -536,6 +536,7 @@ local function overpowerTick(f, now)
   local left = math.max(0, op.expires - now)
   if usable == false and battle then left, op.expires = 0, 0 end
   if now < op.cdUntil then left = 0 end
+  if left > 0 or usable then f.opShown = (f.opShown or 0) + TICK end
   if left > 0 then
     setDot(OP_DOT, left > 1.5 and "up" or "soon", math.ceil(left))
   elseif usable and now >= op.cdUntil then
