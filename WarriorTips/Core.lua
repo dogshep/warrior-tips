@@ -137,6 +137,22 @@ function WT.Print(msg)
   if #pending == 1 then C_Timer.After(0, flushPrint) end
 end
 
+-- Test for Shep: can a line in its own chat tab stay clear of the censored-whisper reveal?
+-- Writes one line to the chat tab named "WarriorTips" (made by hand, so the addon touches
+-- no chat setup). Remove once the answer is known.
+function WT.ChatTabTest()
+  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+    local name = GetChatWindowInfo and GetChatWindowInfo(i)
+    local f = _G["ChatFrame" .. i]
+    if f and type(name) == "string" and name:lower() == "warriortips" then
+      f:AddMessage(GOLD .. "chat tab test line. Now click a censored whisper in another tab.")
+      WT.Print("test line written to chat tab " .. i .. " (WarriorTips)")
+      return
+    end
+  end
+  WT.Print("no chat tab named WarriorTips. Right-click a chat tab, Create New Window, name it WarriorTips, then run /wtips chattest again.")
+end
+
 -- Fallback for windows that cannot be built: the message panel, never the chat window.
 function WT.Chat(msg)
   panelAdd({ msg })
@@ -554,6 +570,7 @@ SlashCmdList.WARRIORTIPS = function(input)
     db.debug = WT.debug
     WT.Print("debug mode " .. (WT.debug and "on: full report card after every fight; details and errors in /wtips log" or "off"))
   elseif cmd == "log" then WT.ShowLog()
+  elseif cmd == "chattest" then WT.ChatTabTest()
   elseif cmd == "status" then status()
   else help() end
   if WT.RefreshOptions then WT.RefreshOptions() end

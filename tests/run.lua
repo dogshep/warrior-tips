@@ -521,4 +521,6 @@ assert(table.concat(panelLines, "\n"):find("/wtips log", 1, true), "help not in 
 SlashCmdList.WARRIORTIPS("sound on"); advance(0.1)
 assert(panelLines[#panelLines] == "Warrior Tips: sound on", "one-line reply not in the message panel: " .. tostring(panelLines[#panelLines]))
 assert(#printed == 0, "a slash reply went to chat")
+SlashCmdList.WARRIORTIPS("chattest"); advance(0.1)
+assert(panelLines[#panelLines]:find("no chat tab named WarriorTips", 1, true) and #printed == 0, "chattest without a tab")
 print("== no chat output ok")
