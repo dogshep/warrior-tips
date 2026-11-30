@@ -36,7 +36,7 @@ After a boss fight (or every fight over 15 s with `/wtips report all`) the repor
 
 ## Options window
 
-Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options window. It has every setting: tips on or off one by one, sound, when to print the report card, debug mode, text size, rage cap, tip and rage line colors (click a swatch for the color picker), plus buttons to move the tips, show a test tip and run the probe. The slash commands below do the same things, and the window updates when you use them.
+Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options window. It has every setting: tips on or off one by one, sound, when to print the report card, debug mode, text size, the size of the "Get in melee" line and of the debuff dots, rage cap, tip and rage line colors (click a swatch for the color picker), plus buttons to move the tips, show a test tip and run the probe. The slash commands below do the same things, and the window updates when you use them.
 
 ## Commands
 
@@ -49,6 +49,8 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips report boss|all|off when to print the report card (all = every fight over 15 s)
 /wtips ragecap <n>         rage that counts as capping (default 80)
 /wtips size <10-40>        tip text size (default 18; the rage line is 80% of it)
+/wtips meleesize <10-60>   "Get in melee" line size (default 18)
+/wtips dotsize <16-80>     debuff dot size in pixels (default 27)
 /wtips color [color]       tip color: gold, white, red, orange, yellow, green, cyan,
                            blue, purple, pink or a hex code like ff8800; no value opens
                            the color picker

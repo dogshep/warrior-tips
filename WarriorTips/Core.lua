@@ -35,6 +35,8 @@ local DEFAULTS = {
   point = nil,           -- saved position of the tip text
   reportPoint = nil,     -- saved position of the report card window
   fontSize = 18,         -- tip text size; the rage line is a bit smaller
+  meleeSize = 18,        -- "Get in melee" line text size
+  dotSize = 27,          -- debuff dot diameter in pixels
   color = { 1, 0.82, 0.3 },      -- tip text color
   rageColor = { 1, 0.82, 0.3 },  -- rage capped line color
 }
@@ -267,8 +269,8 @@ function WT.ApplyStyle()
   text:SetTextColor(db.color[1], db.color[2], db.color[3])
   frame:SetSize(math.max(420, size * 30), size * 2 + 4)
   if WT.StyleRage then WT.StyleRage(FONT, math.floor(size * 0.8 + 0.5)) end
-  if WT.StyleMelee then WT.StyleMelee(FONT, size) end
-  if WT.StyleDots then WT.StyleDots(size) end
+  if WT.StyleMelee then WT.StyleMelee(FONT, db.meleeSize) end
+  if WT.StyleDots then WT.StyleDots(db.dotSize, FONT) end
 end
 
 -- Named colors for /wtips color, or a hex code like ff8800.
@@ -347,6 +349,19 @@ function WT.ShowSample()
   if WT.PreviewDots then WT.PreviewDots(4) end
 end
 
+-- Size limits for the melee line text and the debuff dots.
+WT.SIZE_LIMITS = { meleeSize = { 10, 60 }, dotSize = { 16, 80 } }
+
+-- Set the melee line or dot size, apply it, and show that part for a few seconds.
+function WT.SetPartSize(key, v)
+  local lim = WT.SIZE_LIMITS[key]
+  WT.db[key] = math.max(lim[1], math.min(lim[2], math.floor(v + 0.5)))
+  WT.ApplyStyle()
+  if key == "meleeSize" then
+    if WT.PreviewMelee then WT.PreviewMelee(4) end
+  elseif WT.PreviewDots then WT.PreviewDots(4, true) end
+end
+
 local function placeFrame()
   frame:ClearAllPoints()
   local p = WT.db.point
@@ -400,6 +415,10 @@ end
 
 WT.On("PLAYER_LOGIN", function()
   WarriorTipsDB = WarriorTipsDB or {}
+  -- Before 0.7 the melee line and dots followed the text size; keep what people saw.
+  local fs = tonumber(WarriorTipsDB.fontSize)
+  if fs and WarriorTipsDB.meleeSize == nil then WarriorTipsDB.meleeSize = fs end
+  if fs and WarriorTipsDB.dotSize == nil then WarriorTipsDB.dotSize = math.floor(fs * 1.5 + 0.5) end
   copyDefaults(WarriorTipsDB, DEFAULTS)
   WT.db = WarriorTipsDB
   placeFrame()
@@ -421,6 +440,7 @@ local function status()
   WT.Print(("v%s, tips %s, report card: %s, rage cap %d"):format(WT.version,
     db.enabled and "|cff00ff00on|r" or "|cffff0000off|r", db.report, db.rageCap))
   local function hex(c) return ("%02x%02x%02x"):format(c[1] * 255 + 0.5, c[2] * 255 + 0.5, c[3] * 255 + 0.5) end
+  WT.Print(("  get in melee size %d, debuff dot size %d"):format(db.meleeSize, db.dotSize))
   WT.Print(("  text size %d, tip color %s, rage line color %s"):format(db.fontSize, hex(db.color), hex(db.rageColor)))
   for _, k in ipairs(TIP_NAMES) do
     WT.Print(("  %s: %s"):format(k, db.tips[k] and "on" or "off"))
@@ -435,6 +455,8 @@ local function help()
   WT.Print("  /wtips report show  - reopen the last report card")
   WT.Print("  /wtips ragecap <n>  - rage that counts as capping (default 80)")
   WT.Print("  /wtips size <10-40>  - tip text size (default 18)")
+  WT.Print("  /wtips meleesize <10-60>  - \"Get in melee\" line size (default 18)")
+  WT.Print("  /wtips dotsize <16-80>  - debuff dot size (default 27)")
   WT.Print("  /wtips color [name or hex]  - tip color; no value opens a color picker")
   WT.Print("  /wtips ragecolor [name or hex]  - rage capped line color")
   WT.Print("    colors: gold, white, red, orange, yellow, green, cyan, blue, purple, pink, or e.g. ff8800")
@@ -467,6 +489,8 @@ SlashCmdList.WARRIORTIPS = function(input)
   elseif cmd == "size" and tonumber(a) then
     db.fontSize = math.max(10, math.min(40, math.floor(tonumber(a)))); WT.ApplyStyle()
     WT.Print("text size " .. db.fontSize); WT.ShowSample()
+  elseif (cmd == "meleesize" or cmd == "dotsize") and tonumber(a) then
+    WT.SetPartSize(cmd == "meleesize" and "meleeSize" or "dotSize", tonumber(a))
   elseif cmd == "color" or cmd == "ragecolor" then
     local key = cmd == "color" and "color" or "rageColor"
     local c = parseColor(a)

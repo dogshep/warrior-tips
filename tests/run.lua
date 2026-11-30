@@ -296,6 +296,16 @@ fire("PLAYER_REGEN_ENABLED")
 advance(3)
 state.inRange = nil
 print("== melee range line ok")
+-- Sizes: the melee line and the dots have their own size, clamped, and a size change previews the part.
+local shownBefore = meleeShown()
+for _, c in ipairs({ "meleesize 30", "dotsize 50", "status" }) do SlashCmdList.WARRIORTIPS(c) end
+assert(ns.db.meleeSize == 30 and ns.db.dotSize == 50, "part sizes: " .. ns.db.meleeSize .. ", " .. ns.db.dotSize)
+assert(meleeShown() > shownBefore, "melee size change previews the line")
+SlashCmdList.WARRIORTIPS("meleesize 999"); SlashCmdList.WARRIORTIPS("dotsize 1")
+assert(ns.db.meleeSize == 60 and ns.db.dotSize == 16, "part sizes clamp")
+SlashCmdList.WARRIORTIPS("meleesize 18"); SlashCmdList.WARRIORTIPS("dotsize 27")
+advance(5)
+print("== melee line and dot sizes ok")
 -- In combat but barely casting: one honest line, no cooldown-efficiency nagging.
 inCombat = true
 fire("PLAYER_REGEN_DISABLED")
