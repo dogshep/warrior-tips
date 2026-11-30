@@ -76,12 +76,56 @@ end
 
 -- Lines an addon adds to the chat window taint its history on Forever: clicking a hidden
 -- (secret) message there, such as a censored whisper, then errors with "execution tainted by
--- WarriorTips". So the addon never writes to chat. Replies to slash commands show on the tip
--- text (one line) or in the copy window (several); debug lines and errors go to WT.Log.
+-- WarriorTips". The game reads every chat tab's history to reveal that message, so the addon
+-- never writes to any chat tab. Replies to slash commands go to the message panel instead:
+-- the addon's own chat-styled lines just above the chat window, fading out like chat. It is
+-- not a chat tab, so revealing a whisper never reads it. Debug lines and errors go to WT.Log.
+local panel
+local function buildPanel()
+  local p = CreateFrame("ScrollingMessageFrame", "WarriorTipsMessages", UIParent)
+  p:SetSize(430, 260)
+  p:SetFontObject(ChatFontNormal)
+  p:SetJustifyH("LEFT")
+  p:SetInsertMode(SCROLLING_MESSAGE_FRAME_INSERT_MODE_BOTTOM or "BOTTOM")
+  p:SetMaxLines(60)
+  p:SetFading(true)
+  p:SetTimeVisible(30)
+  p:SetFadeDuration(3)
+  p:SetFrameStrata("MEDIUM")
+  p:SetClampedToScreen(true)
+  p:EnableMouse(false)
+  panel = p
+end
+
+-- Sit just above the chat window (its tabs included), as wide as it. Only reads the chat frame.
+local function placePanel()
+  local chat = DEFAULT_CHAT_FRAME
+  local ok, w = pcall(function() return chat:GetWidth() end)
+  panel:ClearAllPoints()
+  if ok and type(w) == "number" and w > 100 then
+    panel:SetWidth(w)
+    panel:SetPoint("BOTTOMLEFT", chat, "TOPLEFT", 0, 30)
+  else
+    panel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 320)
+  end
+end
+
+local GOLD = "|cffc79c6eWarrior Tips|r: "
+local function panelAdd(lines)
+  if not panel and not pcall(buildPanel) then panel = false end
+  if not panel then return false end
+  placePanel()
+  panel:Show()
+  for i, l in ipairs(lines) do panel:AddMessage(i == 1 and GOLD .. l or l, 1, 1, 1) end
+  return true
+end
+
 local pending = {}
 local function flushPrint()
   local lines = pending
   pending = {}
+  if panelAdd(lines) then return end
+  -- The panel could not be built: one line on the tip text, several in the copy window.
   if #lines == 1 and WT.Show then
     WT.Show("Warrior Tips: " .. lines[1], true)
   elseif WT.ShowCopyWindow then
@@ -93,9 +137,25 @@ function WT.Print(msg)
   if #pending == 1 then C_Timer.After(0, flushPrint) end
 end
 
--- Chat, only as a last resort when a window cannot be built.
+-- Test for Shep: can a line in its own chat tab stay clear of the censored-whisper reveal?
+-- Writes one line to the chat tab named "WarriorTips" (made by hand, so the addon touches
+-- no chat setup). Remove once the answer is known.
+function WT.ChatTabTest()
+  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+    local name = GetChatWindowInfo and GetChatWindowInfo(i)
+    local f = _G["ChatFrame" .. i]
+    if f and type(name) == "string" and name:lower() == "warriortips" then
+      f:AddMessage(GOLD .. "chat tab test line. Now click a censored whisper in another tab.")
+      WT.Print("test line written to chat tab " .. i .. " (WarriorTips)")
+      return
+    end
+  end
+  WT.Print("no chat tab named WarriorTips. Right-click a chat tab, Create New Window, name it WarriorTips, then run /wtips chattest again.")
+end
+
+-- Fallback for windows that cannot be built: the message panel, never the chat window.
 function WT.Chat(msg)
-  DEFAULT_CHAT_FRAME:AddMessage("|cffc79c6eWarrior Tips|r: " .. msg)
+  panelAdd({ msg })
 end
 
 -- Debug log: kept in memory (last 300 lines), shown with /wtips log.
@@ -510,6 +570,7 @@ SlashCmdList.WARRIORTIPS = function(input)
     db.debug = WT.debug
     WT.Print("debug mode " .. (WT.debug and "on: full report card after every fight; details and errors in /wtips log" or "off"))
   elseif cmd == "log" then WT.ShowLog()
+  elseif cmd == "chattest" then WT.ChatTabTest()
   elseif cmd == "status" then status()
   else help() end
   if WT.RefreshOptions then WT.RefreshOptions() end

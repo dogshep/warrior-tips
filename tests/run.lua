@@ -102,8 +102,10 @@ local function newObj()
     if k == "CreateFontString" or k == "CreateTexture" then local c = newObj(); self._child = c; return c end
   end end })
 end
-CreateFrame = function(_, name)
+local panelLines = {}
+CreateFrame = function(kind, name)
   local f = newObj()
+  if kind == "ScrollingMessageFrame" then f.AddMessage = function(_, m) panelLines[#panelLines + 1] = m:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end end
   f.RegisterEvent = function(self, e) local ev = rawget(self, "events") or {}; rawset(self, "events", ev); ev[e] = true end
   f.RegisterUnitEvent = f.RegisterEvent
   f.UnregisterEvent = function(self, e) local ev = rawget(self, "events"); if ev then ev[e] = nil end end
@@ -510,8 +512,15 @@ print("== overpower dot ok")
 
 -- The addon never writes to chat (that taints the chat history on Forever).
 assert(#printed == 0, "chat lines: " .. tostring(printed[1]))
+local panelBefore = #panelLines
 SlashCmdList.WARRIORTIPS("status"); advance(0.1)
-assert(ns.copyText:find("sunder: off", 1, true), "status not in the copy window: " .. ns.copyText)
+local statusText = table.concat(panelLines, "\n", panelBefore + 1)
+assert(statusText:find("tips on, report card", 1, true) and statusText:find("sunder: off", 1, true), "status not in the message panel: " .. statusText)
+SlashCmdList.WARRIORTIPS("help"); advance(0.1)
+assert(table.concat(panelLines, "\n"):find("/wtips log", 1, true), "help not in the message panel")
 SlashCmdList.WARRIORTIPS("sound on"); advance(0.1)
+assert(panelLines[#panelLines] == "Warrior Tips: sound on", "one-line reply not in the message panel: " .. tostring(panelLines[#panelLines]))
 assert(#printed == 0, "a slash reply went to chat")
+SlashCmdList.WARRIORTIPS("chattest"); advance(0.1)
+assert(panelLines[#panelLines]:find("no chat tab named WarriorTips", 1, true) and #printed == 0, "chattest without a tab")
 print("== no chat output ok")
