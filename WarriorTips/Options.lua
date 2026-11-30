@@ -172,6 +172,10 @@ local function build()
   y = header(win, "Look", y - 4)
   y = slider(win, "Text size", PAD, y, 10, 40, 1, function() return db.fontSize end,
     function(v) db.fontSize = v; WT.ApplyStyle(); WT.ShowSample() end)
+  y = slider(win, "Get in melee size", PAD, y, 10, 60, 1, function() return db.meleeSize end,
+    function(v) WT.SetPartSize("meleeSize", v) end)
+  y = slider(win, "Debuff dot size", PAD, y, 16, 80, 1, function() return db.dotSize end,
+    function(v) WT.SetPartSize("dotSize", v) end)
   y = slider(win, "Rage cap", PAD, y, 30, 100, 5, function() return db.rageCap end,
     function(v) db.rageCap = v end)
   y = swatch(win, "Tip color", PAD, y, "color")

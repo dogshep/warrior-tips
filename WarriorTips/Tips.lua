@@ -168,6 +168,7 @@ end
 -- Real melee-range attacks first; Heroic Strike (on next swing) is the last resort.
 local MELEE_SPELLS = { "Bloodthirst", "Mortal Strike", "Overpower", "Heroic Strike" }
 local meleeLabel, outSince
+local meleePreviewUntil = 0
 
 function WT.MeleeSpell()
   for _, n in ipairs(MELEE_SPELLS) do
@@ -191,7 +192,16 @@ end
 
 local function hideMelee()
   outSince = nil
-  if meleeLabel then meleeLabel:Hide() end
+  if meleeLabel and GetTime() >= meleePreviewUntil then meleeLabel:Hide() end
+end
+
+-- Show the melee line for a few seconds (after a size change).
+function WT.PreviewMelee(sec)
+  meleeIndicator():Show()
+  meleePreviewUntil = GetTime() + sec
+  C_Timer.After(sec, function()
+    if GetTime() >= meleePreviewUntil and not outSince and meleeLabel then meleeLabel:Hide() end
+  end)
 end
 
 -- What the range check says now: "noSpell", "noTarget", or the IsSpellInRange
@@ -252,8 +262,8 @@ WT.OP_DOT = OP_DOT
 ---------------------------------------------------------------------------
 local DOT_COLORS = { up = { 0.2, 0.9, 0.2 }, soon = { 1, 0.8, 0.1 }, down = { 1, 0.2, 0.2 } }
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local dotHolder, dotSize = nil, 28
-local dots = {}            -- one per DEBUFFS entry: frame parts plus the state last drawn
+local dotHolder, dotSize, dotGap = nil, 27, 8
+local dots = {}            -- one per DOT_SPELL entry: frame parts plus the state last drawn
 local dotPreviewUntil = 0
 
 local function roundOff(tex, parent)
@@ -270,7 +280,7 @@ local function buildDots()
   dotHolder = CreateFrame("Frame", "WarriorTipsDebuffDots", UIParent)
   local below = _G.WarriorTipsRageFrame or _G.WarriorTipsFrame
   dotHolder:SetPoint("TOP", below, "BOTTOM", 0, -4)
-  dotHolder:SetSize(#DOT_SPELL * (dotSize + 8), dotSize)
+  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap), dotSize)
   for i in ipairs(DOT_SPELL) do
     local b = CreateFrame("Frame", nil, dotHolder)
     local ring = b:CreateTexture(nil, "BACKGROUND")
@@ -292,12 +302,12 @@ end
 local function layoutDots()
   local n = 0
   for _, dot in ipairs(dots) do if dot.state then n = n + 1 end end
-  local x = -(n * dotSize + (n - 1) * 8) / 2
+  local x = -(n * dotSize + (n - 1) * dotGap) / 2
   for _, dot in ipairs(dots) do
     if dot.state then
       dot.frame:ClearAllPoints()
       dot.frame:SetPoint("LEFT", dotHolder, "CENTER", x, 0)
-      x = x + dotSize + 8
+      x = x + dotSize + dotGap
     end
   end
 end
@@ -338,23 +348,34 @@ local function hideDebuffDots()
   for i = 1, #DEBUFFS do setDot(i, nil) end
 end
 
-function WT.StyleDots(size)
+-- Size every dot the same: px is the diameter. The ring, gap and stack count scale with it.
+function WT.StyleDots(px, font)
   buildDots()
-  dotSize = math.floor(size * 1.5 + 0.5)
-  dotHolder:SetSize(#DOT_SPELL * (dotSize + 8), dotSize)
-  for _, dot in ipairs(dots) do dot.frame:SetSize(dotSize, dotSize) end
+  dotSize = px
+  dotGap = math.max(4, math.floor(px * 0.3 + 0.5))
+  local ring = math.max(2, math.floor(px / 9 + 0.5))
+  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap), dotSize)
+  for _, dot in ipairs(dots) do
+    dot.frame:SetSize(dotSize, dotSize)
+    dot.icon:ClearAllPoints()
+    dot.icon:SetPoint("TOPLEFT", ring, -ring)
+    dot.icon:SetPoint("BOTTOMRIGHT", -ring, ring)
+    if font then pcall(dot.count.SetFont, dot.count, font, math.max(10, math.floor(px * 0.45 + 0.5)), "OUTLINE") end
+  end
   layoutDots()
 end
 
 -- Show the dots whose tip is on for a few seconds (Test tip, style changes), in both colors.
+-- all = show every dot, even ones whose tip is off (while changing the dot size).
 local PREVIEW = { { "soon", 3 }, { "down" }, { "soon" } }
-function WT.PreviewDots(sec)
+function WT.PreviewDots(sec, all)
   buildDots()
   local tips = WT.db and WT.db.tips or {}
   for i, d in ipairs(DEBUFFS) do
-    if tips[d.key] then setDot(i, PREVIEW[i][1], PREVIEW[i][2]) else setDot(i, nil) end
+    local p = PREVIEW[(i - 1) % #PREVIEW + 1]
+    if all or tips[d.key] then setDot(i, p[1], d.maxStacks and p[2] or nil) else setDot(i, nil) end
   end
-  if tips.overpower then setDot(OP_DOT, "up", 4) else setDot(OP_DOT, nil) end
+  if all or tips.overpower then setDot(OP_DOT, "up", 4) else setDot(OP_DOT, nil) end
   dotPreviewUntil = GetTime() + sec
   C_Timer.After(sec, function() if not WT.fight then hideDots() end end)
 end
