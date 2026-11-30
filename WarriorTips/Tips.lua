@@ -248,8 +248,10 @@ for _, d in ipairs(DEBUFFS) do DEBUFF_BY_NAME[d.name] = d end
 ---------------------------------------------------------------------------
 -- Debuff dots: one round spell icon per debuff whose tip is on, all shown at
 -- once under the tips while a tracked target is targeted in combat.
--- Ring color: green = up, yellow = about to drop (or Sunder under 5 stacks),
--- red = missing (the icon also goes grey). Sunder shows its stack count.
+-- A dot shows only when its debuff needs attention: yellow = about to drop
+-- (or Sunder under 5 stacks), red = missing (the icon also goes grey). When the
+-- debuff is fully up the dot hides and the others close the gap.
+-- Sunder shows its stack count.
 -- The UI is only touched when a dot's state changes, not every tick.
 ---------------------------------------------------------------------------
 local DOT_COLORS = { up = { 0.2, 0.9, 0.2 }, soon = { 1, 0.8, 0.1 }, down = { 1, 0.2, 0.2 } }
@@ -350,9 +352,9 @@ function WT.StyleDots(px, font)
   layoutDots()
 end
 
--- Show the dots whose tip is on for a few seconds (Test tip, style changes), cycling the colors.
+-- Show the dots whose tip is on for a few seconds (Test tip, style changes), in both colors.
 -- all = show every dot, even ones whose tip is off (while changing the dot size).
-local PREVIEW = { { "soon", 3 }, { "up" }, { "down" } }
+local PREVIEW = { { "soon", 3 }, { "down" }, { "soon" } }
 function WT.PreviewDots(sec, all)
   buildDots()
   local tips = WT.db and WT.db.tips or {}
@@ -459,7 +461,7 @@ local function debuffTick(f, now)
         local state = "up"
         if left == 0 then state = "down"
         elseif left <= d.warn or (d.maxStacks and stacks < d.maxStacks) then state = "soon" end
-        setDot(i, state, stacks)
+        if state == "up" then setDot(i, nil) else setDot(i, state, stacks) end
       else
         setDot(i, nil)
       end
