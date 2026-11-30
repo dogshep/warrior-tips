@@ -29,6 +29,8 @@ local function sample()
   s["Player health (UnitHealth)"] = check(UnitHealth, "player")
   s["Target health (UnitHealth)"] = UnitExists("target") and check(UnitHealth, "target") or "no target"
   s["Target classification"] = UnitExists("target") and check(UnitClassification, "target") or "no target"
+  s["Stance (GetShapeshiftForm)"] = check(GetShapeshiftForm)
+  s["Overpower usable (IsSpellUsable)"] = id["Overpower"] and check(C_Spell.IsSpellUsable, id["Overpower"]) or "spell not known"
   s["Execute usable (IsSpellUsable)"] = id["Execute"] and check(C_Spell.IsSpellUsable, id["Execute"]) or "spell not known"
   s["Melee range (IsSpellInRange)"] = UnitExists("target") and WT.MeleeSpell and WT.MeleeSpell()
     and check(C_Spell.IsSpellInRange, WT.MeleeSpell(), "target") or "no target or melee spell"
@@ -165,6 +167,8 @@ local function watchGroupCasts(on)
   else pcall(groupFrame.UnregisterEvent, groupFrame, "UNIT_SPELLCAST_SUCCEEDED") end
 end
 
+function WT.ProbeArmed() return armed end
+
 function WT.ArmProbe()
   armed = true
   watchGroupCasts(true)
@@ -189,8 +193,11 @@ WT.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   end
 end)
 
-function WT.OnProbeFightEnd()
+function WT.OnProbeFightEnd(f)
   if not armed or not results then return end
+  -- Read now: the next fight resets them.
+  results.dodgeEvent = WT.dodgeSeen
+  results.opOutsideBattle = f and f.opUsableOutsideBattle
   armed = false
   watchGroupCasts(false)
   C_Timer.After(1.5, function()
@@ -205,6 +212,8 @@ function WT.OnProbeFightEnd()
     for _, l in ipairs(sampleText("probe results, in combat:", results.inCombat)) do out[#out + 1] = l end
     out[#out + 1] = "  Own cast events (spell id): " .. (results.castEventSpellId or "no casts seen")
     out[#out + 1] = "  Group member cast events (spell id): " .. (results.groupCastSpellId or "none seen (not in a group, or nobody cast)")
+    out[#out + 1] = "  Target dodge events (UNIT_COMBAT): " .. (results.dodgeEvent or "none seen (target never dodged, or hidden)")
+    out[#out + 1] = "  Overpower usable outside Battle Stance: " .. (results.opOutsideBattle and "yes" or "not seen")
     out[#out + 1] = "  Damage meter after combat: " .. results.afterCombatMeter
     WT.db.lastProbe = results
     WT.db.lastProbeText = table.concat(out, "\n")

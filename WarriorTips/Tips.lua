@@ -244,6 +244,12 @@ local DEBUFFS = {
 WT.DEBUFFS = DEBUFFS
 local DEBUFF_BY_NAME = {}
 for _, d in ipairs(DEBUFFS) do DEBUFF_BY_NAME[d.name] = d end
+-- The dot row: the three debuff dots, then the Overpower dot.
+local DOT_SPELL = {}
+for i, d in ipairs(DEBUFFS) do DOT_SPELL[i] = d.name end
+local OP_DOT = #DEBUFFS + 1
+DOT_SPELL[OP_DOT] = "Overpower"
+WT.OP_DOT = OP_DOT
 
 ---------------------------------------------------------------------------
 -- Debuff dots: one round spell icon per debuff whose tip is on, all shown at
@@ -257,7 +263,7 @@ for _, d in ipairs(DEBUFFS) do DEBUFF_BY_NAME[d.name] = d end
 local DOT_COLORS = { up = { 0.2, 0.9, 0.2 }, soon = { 1, 0.8, 0.1 }, down = { 1, 0.2, 0.2 } }
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local dotHolder, dotSize, dotGap = nil, 27, 8
-local dots = {}            -- one per DEBUFFS entry: frame parts plus the state last drawn
+local dots = {}            -- one per DOT_SPELL entry: frame parts plus the state last drawn
 local dotPreviewUntil = 0
 
 local function roundOff(tex, parent)
@@ -274,8 +280,8 @@ local function buildDots()
   dotHolder = CreateFrame("Frame", "WarriorTipsDebuffDots", UIParent)
   local below = _G.WarriorTipsRageFrame or _G.WarriorTipsFrame
   dotHolder:SetPoint("TOP", below, "BOTTOM", 0, -4)
-  dotHolder:SetSize(#DEBUFFS * (dotSize + dotGap), dotSize)
-  for i in ipairs(DEBUFFS) do
+  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap), dotSize)
+  for i in ipairs(DOT_SPELL) do
     local b = CreateFrame("Frame", nil, dotHolder)
     local ring = b:CreateTexture(nil, "BACKGROUND")
     ring:SetAllPoints()
@@ -306,7 +312,7 @@ local function layoutDots()
   end
 end
 
--- state: nil (hidden), "up", "soon" or "down". stacks: shown on Sunder.
+-- state: nil (hidden), "up", "soon" or "down". stacks: shown on Sunder; seconds left on Overpower.
 local function setDot(i, state, stacks)
   local dot = dots[i]
   if not dot then return end
@@ -316,7 +322,7 @@ local function setDot(i, state, stacks)
   if not state then
     dot.frame:Hide()
   else
-    local id = WT.spells[DEBUFFS[i].name]
+    local id = WT.spells[DOT_SPELL[i]]
     if id and dot.iconId ~= id then
       local tex = WT.Read(C_Spell.GetSpellTexture, id)
       if tex then dot.icon:SetTexture(tex); dot.iconId = id end
@@ -324,7 +330,8 @@ local function setDot(i, state, stacks)
     local c = DOT_COLORS[state]
     dot.ring:SetColorTexture(c[1], c[2], c[3], 1)
     pcall(dot.icon.SetDesaturated, dot.icon, state == "down")
-    dot.count:SetText(DEBUFFS[i].maxStacks and stacks and stacks > 0 and tostring(stacks) or "")
+    local counted = i == OP_DOT or DEBUFFS[i].maxStacks
+    dot.count:SetText(counted and stacks and stacks > 0 and tostring(stacks) or "")
     dot.frame:Show()
   end
   if relayout then layoutDots() end
@@ -335,13 +342,19 @@ local function hideDots()
   for i = 1, #dots do setDot(i, nil) end
 end
 
+-- Off a boss: only the debuff dots hide, the Overpower dot shows on any target.
+local function hideDebuffDots()
+  if GetTime() < dotPreviewUntil then return end
+  for i = 1, #DEBUFFS do setDot(i, nil) end
+end
+
 -- Size every dot the same: px is the diameter. The ring, gap and stack count scale with it.
 function WT.StyleDots(px, font)
   buildDots()
   dotSize = px
   dotGap = math.max(4, math.floor(px * 0.3 + 0.5))
   local ring = math.max(2, math.floor(px / 9 + 0.5))
-  dotHolder:SetSize(#DEBUFFS * (dotSize + dotGap), dotSize)
+  dotHolder:SetSize(#DOT_SPELL * (dotSize + dotGap), dotSize)
   for _, dot in ipairs(dots) do
     dot.frame:SetSize(dotSize, dotSize)
     dot.icon:ClearAllPoints()
@@ -362,6 +375,7 @@ function WT.PreviewDots(sec, all)
     local p = PREVIEW[(i - 1) % #PREVIEW + 1]
     if all or tips[d.key] then setDot(i, p[1], d.maxStacks and p[2] or nil) else setDot(i, nil) end
   end
+  if all or tips.overpower then setDot(OP_DOT, "up", 4) else setDot(OP_DOT, nil) end
   dotPreviewUntil = GetTime() + sec
   C_Timer.After(sec, function() if not WT.fight then hideDots() end end)
 end
@@ -436,7 +450,7 @@ local function noteDebuffCast(d, f, now)
 end
 
 local function debuffTick(f, now)
-  if not (f.boss or WT.debug) or not debuffTarget() then hideDots(); return end
+  if not (f.boss or WT.debug) or not debuffTarget() then hideDebuffDots(); return end
   local guid = bossKey()
   local live = aurasReadable()
   local tips = WT.db.tips
@@ -468,6 +482,66 @@ local function debuffTick(f, now)
     else
       setDot(i, nil)
     end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Overpower: usable for 5 seconds after the target dodges. The game's usable
+-- check says no outside Battle Stance, so the dot is driven by the target's
+-- dodges (UNIT_COMBAT, watched only during fights with the tip on or the
+-- probe armed). That event does not say whose attack was dodged, so in a
+-- group another player's dodged swing lights it too. Whenever the usable
+-- check is readable it wins: usable in any stance shows the dot, not usable
+-- in Battle Stance hides it.
+---------------------------------------------------------------------------
+local OP_WINDOW, OP_COOLDOWN = 5, 5
+local op = { expires = 0, cdUntil = 0 }
+
+local function inBattleStance()
+  local form = WT.Read(GetShapeshiftForm)
+  if form == nil then return nil end
+  return form == 1
+end
+
+local dodgeFrame = CreateFrame("Frame")
+dodgeFrame:SetScript("OnEvent", function(_, _, unit, action)
+  if WT.IsSecret(unit) or WT.IsSecret(action) then WT.dodgeSeen = "secret"; return end
+  if unit ~= "target" or action ~= "DODGE" then return end
+  WT.dodgeSeen = "readable"
+  op.expires = GetTime() + OP_WINDOW
+  local f = WT.fight
+  if f then f.opWindows = (f.opWindows or 0) + 1 end
+end)
+
+local function watchDodges(on)
+  if on then
+    if dodgeFrame.RegisterUnitEvent then pcall(dodgeFrame.RegisterUnitEvent, dodgeFrame, "UNIT_COMBAT", "target")
+    else pcall(dodgeFrame.RegisterEvent, dodgeFrame, "UNIT_COMBAT") end
+  else
+    pcall(dodgeFrame.UnregisterEvent, dodgeFrame, "UNIT_COMBAT")
+  end
+end
+
+local function overpowerTick(f, now)
+  local db = WT.db
+  local on = WT.isWarrior and db.enabled and db.tips.overpower and WT.Knows("Overpower")
+  if not on and not (WT.ProbeArmed and WT.ProbeArmed()) then
+    if GetTime() >= dotPreviewUntil then setDot(OP_DOT, nil) end
+    return
+  end
+  local usable, battle = WT.UsableIgnoringRage("Overpower"), inBattleStance()
+  -- For the probe: if the game ever says usable outside Battle Stance, its check works in any stance.
+  if usable and battle == false then f.opUsableOutsideBattle = true end
+  if not on then setDot(OP_DOT, nil); return end
+  local left = math.max(0, op.expires - now)
+  if usable == false and battle then left, op.expires = 0, 0 end
+  if now < op.cdUntil then left = 0 end
+  if left > 0 then
+    setDot(OP_DOT, left > 1.5 and "up" or "soon", math.ceil(left))
+  elseif usable and now >= op.cdUntil then
+    setDot(OP_DOT, "up", nil)   -- the game says usable, the window length is unknown
+  elseif GetTime() >= dotPreviewUntil then
+    setDot(OP_DOT, nil)
   end
 end
 
@@ -552,6 +626,9 @@ local function tick()
   -- Sunder Armor / Demoralizing Shout / Thunder Clap on the boss.
   debuffTick(f, now)
 
+  -- Overpower dot, in any stance.
+  overpowerTick(f, now)
+
   -- Reactive abilities (off by default).
   for _, n in ipairs(REACTIVE) do
     local id = WT.spells[n]
@@ -572,6 +649,9 @@ local function startFight()
     casts = {}, castTimes = {}, execCasts = 0, wasReady = {}, pullReady = {},
     debuffs = {}, debuffTicks = 0,
   }
+  op.expires = 0
+  WT.dodgeSeen = nil
+  watchDodges(WT.db.tips.overpower or (WT.ProbeArmed and WT.ProbeArmed()))
   for _, d in ipairs(DEBUFFS) do WT.fight.debuffs[d.name] = { stacks = 0, expires = 0, up = 0 } end
   for _, n in ipairs(BIG_COOLDOWNS) do
     if WT.Knows(n) then WT.fight.pullReady[n] = WT.CooldownLeftTracked(n) end
@@ -585,6 +665,8 @@ end
 
 local function endFight()
   if ticker then ticker:Cancel(); ticker = nil end
+  watchDodges(false)
+  op.expires = 0
   hideRage()
   hideMelee()
   dotPreviewUntil = 0
@@ -614,6 +696,8 @@ end)
 WT.On("PLAYER_TARGET_CHANGED", function()
   -- A new target already under 20% should still count as a fresh Execute phase.
   if WT.fight then WT.fight.prevExec = false end
+  -- The dodge was on the old target.
+  op.expires = 0
 end)
 
 -- Our own casts: readable on Forever even in combat.
@@ -636,6 +720,7 @@ WT.On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
     nameById.stale = false
   end
   local name = nameById[spellID]
+  if name == "Overpower" then op.expires, op.cdUntil = 0, GetTime() + OP_COOLDOWN end
   if name == "Battle Shout" then shout.expires = GetTime() + (shout.duration or SHOUT_DEFAULT) end
   if name and WT.CD_BASE[name] then
     WT.NoteCast(name)

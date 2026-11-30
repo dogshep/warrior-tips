@@ -24,7 +24,7 @@ SlashCmdList = {}
 local TOC_VERSION = io.open("WarriorTips/WarriorTips.toc"):read("*a"):match("## Version: (%S+)")
 C_AddOns = { GetAddOnMetadata = function(name, field) if name == "WarriorTips" and field == "Version" then return TOC_VERSION end end }
 local IDS = { Execute = 101, ["Death Wish"] = 102, Recklessness = 103, ["Battle Shout"] = 104, Bloodthirst = 105, Whirlwind = 106, ["Heroic Strike"] = 107,
-  ["Sunder Armor"] = 108, ["Demoralizing Shout"] = 109, ["Thunder Clap"] = 110 }
+  ["Sunder Armor"] = 108, ["Demoralizing Shout"] = 109, ["Thunder Clap"] = 110, Overpower = 111 }
 local NAMES = {}; for k, v in pairs(IDS) do NAMES[v] = k end; NAMES[6603] = "Auto Attack"
 C_Spell = {
   GetSpellInfo = function(n) return IDS[n] and { spellID = IDS[n], name = n } end,
@@ -35,7 +35,11 @@ C_Spell = {
     if start > 0 and now >= start + CD[id] then start = 0 end
     return { startTime = hide(start), duration = hide(start > 0 and CD[id] or 0) }
   end,
-  IsSpellUsable = function(id) if id == 101 then return state.targetHp < 0.2, false end return true, false end,
+  IsSpellUsable = function(id)
+    if id == 101 then return state.targetHp < 0.2, false end
+    if id == 111 then return state.opUsable or false, false end
+    return true, false
+  end,
 }
 C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
   if SECRET_MODE and inCombat then return nil end   -- Forever returns nil for a hidden aura
@@ -86,6 +90,8 @@ UnitClassification = function() return "worldboss" end
 UnitClass = function() return "Warrior", "WARRIOR" end
 UnitGUID = function() return "Player-1" end
 UnitAffectingCombat = function() return inCombat end
+state.form = 3   -- Berserker Stance
+GetShapeshiftForm = function() return state.form end
 GetBuildInfo = function() return "1.60.1", "70938", "", 16001 end
 
 local frames = {}
@@ -100,6 +106,7 @@ CreateFrame = function(_, name)
   local f = newObj()
   f.RegisterEvent = function(self, e) local ev = rawget(self, "events") or {}; rawset(self, "events", ev); ev[e] = true end
   f.RegisterUnitEvent = f.RegisterEvent
+  f.UnregisterEvent = function(self, e) local ev = rawget(self, "events"); if ev then ev[e] = nil end end
   f.SetScript = function(self, s, fn) self[s] = fn end
   -- Tip text lives in the font string, record it when the frame shows.
   f.CreateFontString = function(self) local fs = newObj(); fs.SetText = function(s, t) rawset(self, "_text", t) end
@@ -458,6 +465,48 @@ reportWin.OnDragStop(reportWin)
 local rp = ns.db.reportPoint
 assert(rp and rp[1] == "TOPLEFT" and rp[2] == "BOTTOMLEFT" and rp[3] == 120 and rp[4] == 640, "report position not saved")
 print("== report card position saved ok")
+
+-- Overpower dot: lights for 5s after the target dodges, in any stance.
+local OP = ns.OP_DOT
+local function opDot() local st, n = ns.DotState(OP); return (st or "-") .. (n and (" " .. n) or "") end
+local function expectOp(want, why) assert(opDot() == want, why .. ": overpower dot " .. opDot() .. ", want " .. want) end
+local function dodge() fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1) end
+UnitLevel = function() return 60 end
+UnitClassification = function() return "normal" end
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+dodge(); advance(1)
+expectOp("-", "off by default")
+inCombat = false; fire("PLAYER_REGEN_ENABLED"); advance(3)
+SlashCmdList.WARRIORTIPS("tip overpower on")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+advance(1); expectOp("-", "no dodge yet")
+fire("UNIT_COMBAT", "target", "WOUND", "", 100, 1); advance(0.5); expectOp("-", "a hit is not a dodge")
+dodge(); advance(0.3); expectOp("up 5", "dodge in Berserker Stance")
+advance(3.5); expectOp("soon 2", "window closing")
+advance(1.5); expectOp("-", "window over")
+dodge(); advance(1); cast("Overpower"); advance(0.3); expectOp("-", "Overpower cast clears it")
+advance(5)
+dodge(); advance(1); fire("PLAYER_TARGET_CHANGED"); advance(0.3); expectOp("-", "target change clears it")
+state.form = 1
+dodge(); advance(0.3); expectOp("-", "Battle Stance: the game says not usable")
+state.opUsable = true; advance(0.3); expectOp("up", "Battle Stance: the game says usable")
+state.opUsable = false; state.form = 3
+inCombat = false; fire("PLAYER_REGEN_ENABLED"); advance(3)
+expectOp("-", "hidden after combat")
+dodge(); advance(1); expectOp("-", "dodges are not watched out of combat")
+-- The probe reports whether dodge events are readable.
+SlashCmdList.WARRIORTIPS("probe")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+advance(4); dodge(); advance(2)
+inCombat = false; fire("PLAYER_REGEN_ENABLED"); advance(3)
+assert(ns.copyText:find("Target dodge events (UNIT_COMBAT): readable", 1, true), "probe dodge line: " .. ns.copyText)
+assert(ns.copyText:find("Overpower usable outside Battle Stance: not seen", 1, true), "probe overpower line")
+assert(ns.copyText:find("Stance (GetShapeshiftForm): readable", 1, true), "probe stance line")
+SlashCmdList.WARRIORTIPS("tip overpower off")
+print("== overpower dot ok")
 
 -- The addon never writes to chat (that taints the chat history on Forever).
 assert(#printed == 0, "chat lines: " .. tostring(printed[1]))

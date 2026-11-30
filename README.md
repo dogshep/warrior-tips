@@ -23,12 +23,15 @@ What Forever lets addons read in combat (probe run on 2026-11-27): spell usabili
 | "Rage capped: Heroic Strike" line under the tips while rage is at the cap | `rage` (on) | Rage is secret, so the game colors this line from your rage through a color curve: it is invisible below the cap and gold at or above it. Display only, so it is not counted in the report |
 | "Battle Shout drops in 5s" / "Battle Shout is down" | `shout` (on) | The buff's time left before the pull, plus your own Battle Shout casts |
 | "Overpower!" / "Revenge!" when they light up | `reactive` (off) | Spell usability |
+| Overpower dot, in any stance: green with the seconds left for 5s after your target dodges, yellow in the last 1.5s | `overpower` (off) | The target's dodge events (the game's own usable check says no outside Battle Stance). In Battle Stance the usable check wins when readable |
 | Red "Get in melee" above the tips while in combat out of melee range | `melee` (off) | Melee ability range check |
 | Sunder Armor dot with the stack count: yellow under 5 stacks or in the last 5s, red when missing, hidden at 5 stacks | `sunder` (off) | Your own Sunder casts on the boss target: each adds a stack and restarts the 30s timer |
 | Demoralizing Shout dot: yellow in the last 3s, red missing, hidden while up | `demo` (off) | Your own Demoralizing Shout casts with a boss targeted (30s) |
 | Thunder Clap dot: yellow in the last 3s, red missing, hidden while up | `thunder` (off) | Your own Thunder Clap casts with a boss targeted (30s at level 58+, shorter at lower ranks) |
 
 The debuff dots are round spell icons in a row under the tips (they move with them), one for each of the three you turn on. A dot shows only when its debuff needs attention (yellow or red) and hides while the debuff is fully up; the other dots close the gap. They show only in combat while you have a boss targeted (any attackable target in debug mode, for testing on trash or a dummy), and are off by default because in a raid the tank often keeps them up. Target debuffs are expected to be hidden in combat like your own buffs, so they count only your own casts: a dodged or parried Sunder still counts as a stack, and another warrior's Sunders are not seen. If the probe shows "Target debuff (Sunder Armor): readable", the live debuff is used instead, which does see other players' debuffs, and a rogue's Expose Armor counts as Sunder and a druid's Demoralizing Roar as Demo Shout (they don't stack and are as strong). The probe also says whether other group members' cast events are readable, which would let the addon track those from their casts instead.
+
+The Overpower dot sits at the end of the same row and shows on any target, not just bosses. Overpower opens for 5 seconds when your target dodges, but outside Battle Stance the game says it isn't usable, so the dot watches the target's dodges instead. That event doesn't say whose attack was dodged, so in a group another player's dodged attack lights it too (attacks from behind can't be dodged, so this mostly happens with others in front of the target). Casting Overpower, changing target or the 5 seconds running out clears it, and in Battle Stance the game's usable check overrides it when readable. The probe lines "Target dodge events" and "Overpower usable outside Battle Stance" say whether this works on Forever.
 
 A tip whose data is hidden stays quiet; nothing errors. There are at least 4 seconds between any two tips and each tip has its own repeat cooldown.
 
@@ -44,8 +47,8 @@ Type `/wtips` (or open Esc > Options > AddOns > Warrior Tips) for the options wi
 /wtips                     open the options window
 /wtips help                list the commands
 /wtips on | off            all live tips on or off
-/wtips tip <name> on|off   execute, cooldowns, rage, shout, reactive, melee,
-                           sunder, demo, thunder
+/wtips tip <name> on|off   execute, cooldowns, rage, shout, reactive, overpower,
+                           melee, sunder, demo, thunder
 /wtips report boss|all|off when to print the report card (all = every fight over 15 s)
 /wtips ragecap <n>         rage that counts as capping (default 80)
 /wtips size <10-40>        tip text size (default 18; the rage line is 80% of it)
